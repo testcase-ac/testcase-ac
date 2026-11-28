@@ -183,6 +183,16 @@ func (iv *inputVerifier) verifyCorrectConsistency(ctx context.Context, input tes
 	return referenceOutput{text: text, usableForJudging: usableForJudging}
 }
 
+func (iv *inputVerifier) runReference(ctx context.Context, code loader.CodeFile, program executor.CompiledProgram, input testInput) executor.ExecutionResult {
+	limits := limitsFor(iv.problem, code.Language)
+	result := iv.runner.run(ctx, program, input.Content, nil, limits)
+	iv.report.ReferenceTimings = append(iv.report.ReferenceTimings, ReferenceTiming{
+		ReferenceFilename: code.Filename, InputFilename: input.Filename, Seed: input.Seed,
+		RuntimeSeconds: result.Time, TimeLimitSeconds: limits.TimeSeconds,
+	})
+	return result
+}
+
 func (iv *inputVerifier) verifyInputAgainstAnswerFile(ctx context.Context, input testInput) (string, bool) {
 	jury := util.CleanStdout(input.Answer.Content, "no")
 	usableForJudging := true
@@ -199,7 +209,7 @@ func (iv *inputVerifier) verifyInputAgainstAnswerFile(ctx context.Context, input
 		if program == nil {
 			continue
 		}
-		result := iv.runner.run(ctx, *program, input.Content, nil, limitsFor(iv.problem, correct.Language))
+		result := iv.runReference(ctx, correct, *program, input)
 		if !result.Success {
 			iv.report.addInputExecution(StageCorrectConsistency, correct.Filename, input, "correct solution failed on test input", result)
 			usableForJudging = false
@@ -226,7 +236,7 @@ func (iv *inputVerifier) verifyInputAgainstPrimaryCorrect(ctx context.Context, i
 	primaryCode := iv.problem.CorrectCodes[0]
 	primary := iv.compiled[primaryCode.Filename]
 	if primary != nil {
-		primaryRun := iv.runner.run(ctx, *primary, input.Content, nil, limitsFor(iv.problem, primaryCode.Language))
+		primaryRun := iv.runReference(ctx, primaryCode, *primary, input)
 		if !primaryRun.Success {
 			iv.report.addInputExecution(StageCorrectConsistency, primaryCode.Filename, input, "correct solution failed on test input", primaryRun)
 		} else {
@@ -250,7 +260,7 @@ func (iv *inputVerifier) verifyInputAgainstPrimaryCorrect(ctx context.Context, i
 		if program == nil {
 			continue
 		}
-		result := iv.runner.run(ctx, *program, input.Content, nil, limitsFor(iv.problem, correct.Language))
+		result := iv.runReference(ctx, correct, *program, input)
 		if !result.Success {
 			iv.report.addInputExecution(StageCorrectConsistency, correct.Filename, input, "correct solution failed on test input", result)
 			continue

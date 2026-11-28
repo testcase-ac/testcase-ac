@@ -59,14 +59,23 @@ type Finding struct {
 	Stderr        string   `json:"stderr,omitempty"`
 }
 
+type ReferenceTiming struct {
+	ReferenceFilename string  `json:"referenceFilename"`
+	InputFilename     string  `json:"inputFilename"`
+	Seed              *int    `json:"seed,omitempty"`
+	RuntimeSeconds    float64 `json:"runtimeSeconds"`
+	TimeLimitSeconds  float64 `json:"timeLimitSeconds"`
+}
+
 type VerifyReport struct {
-	ProblemPath       string    `json:"problemPath,omitempty"`
-	ProblemType       string    `json:"problemType,omitempty"`
-	ExternalID        string    `json:"externalId,omitempty"`
-	HasErrorFinding   bool      `json:"hasErrorFinding"`
-	Findings          []Finding `json:"findings"`
-	SampledCasesCount int       `json:"sampledCasesCount"`
-	RuntimeSeconds    float64   `json:"runtimeSeconds"`
+	ReferenceTimings  []ReferenceTiming `json:"referenceTimings,omitempty"`
+	ProblemPath       string            `json:"problemPath,omitempty"`
+	ProblemType       string            `json:"problemType,omitempty"`
+	ExternalID        string            `json:"externalId,omitempty"`
+	HasErrorFinding   bool              `json:"hasErrorFinding"`
+	Findings          []Finding         `json:"findings"`
+	SampledCasesCount int               `json:"sampledCasesCount"`
+	RuntimeSeconds    float64           `json:"runtimeSeconds"`
 }
 
 type VerifyMode string

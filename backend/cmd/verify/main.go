@@ -1,11 +1,14 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/testcase-ac/testcase-ac/backend/internal/loader"
@@ -93,6 +96,7 @@ func printTextReport(report verify.VerifyReport) {
 	fmt.Printf("Status: %s\n", reportStatus(report))
 	fmt.Printf("Sampled cases: %d\n", report.SampledCasesCount)
 	fmt.Printf("Runtime: %.3fs\n", report.RuntimeSeconds)
+	printSlowestTimings(report.ReferenceTimings)
 	if len(report.Findings) == 0 {
 		fmt.Println("Findings: none")
 		return
@@ -106,6 +110,27 @@ func printTextReport(report verify.VerifyReport) {
 		}
 		if finding.Stdout != "" {
 			fmt.Printf("  stdout: %s\n", oneLine(finding.Stdout))
+		}
+	}
+}
+
+func printSlowestTimings(timings []verify.ReferenceTiming) {
+	bySource := make(map[string][]verify.ReferenceTiming)
+	for _, timing := range timings {
+		bySource[timing.ReferenceFilename] = append(bySource[timing.ReferenceFilename], timing)
+	}
+	for _, source := range slices.Sorted(maps.Keys(bySource)) {
+		cases := bySource[source]
+		slices.SortStableFunc(cases, func(a, b verify.ReferenceTiming) int {
+			return cmp.Compare(b.RuntimeSeconds, a.RuntimeSeconds)
+		})
+		fmt.Printf("Slowest cases for %s:\n", source)
+		for _, timing := range cases[:min(3, len(cases))] {
+			fmt.Printf("  %s", timing.InputFilename)
+			if timing.Seed != nil {
+				fmt.Printf(" seed=%d", *timing.Seed)
+			}
+			fmt.Printf(" %.3fs / %.3fs\n", timing.RuntimeSeconds, timing.TimeLimitSeconds)
 		}
 	}
 }
