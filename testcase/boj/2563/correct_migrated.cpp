@@ -5,7 +5,7 @@ using namespace std;
 int main() {
     int a,b=0,c=0,d=0;
     cin >> a;
-    int r[2][a],s[200][200];
+    int r[2][a],s[200][200]{};
     for(int i=0;i<a;i++) {
         cin >> r[0][i] >> r[1][i];
         b=max(b,r[0][i]+10);
