@@ -14,7 +14,7 @@ struct Seg {
 		for (int i = flag; i < flag + N; i++) cin >> t[i];
 		for (int i = flag - 1; i >= 1; i--) t[i] = t[i << 1] + t[i << 1 | 1];
 	}
-	void modify(int p, int value) {  // set value at position p
+	void modify(int p, ll value) {  // set value at position p
 		for (t[p += flag - 1] = value; p > 1; p >>= 1) t[p >> 1] = t[p] + t[p ^ 1];
 	}
 	ll query(int L, int R) {
@@ -33,14 +33,15 @@ int main() {
 	cin.tie(NULL); cout.tie(NULL);
 	ios_base::sync_with_stdio(false);
 
-	int N, M, K, a, b, c; cin >> N >> M >> K;
+	int N, M, K, a, b; cin >> N >> M >> K;
+	ll c;
 	seg.build(N);
 
   M += K;
 	while (M--) {
 		cin >> a >> b >> c;
 		if (a == 2) {
-			cout << seg.query(b, c) << '\n';
+			cout << seg.query(b, static_cast<int>(c)) << '\n';
 		}
 		else {
 			seg.modify(b, c);
