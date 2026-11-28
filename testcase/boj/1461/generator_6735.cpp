@@ -11,8 +11,7 @@ int main(int argc, char* argv[]) {
     // Carry capacity biased towards extremes or middle
     vector<int> ts = {-3, -2, -1, 0, 1, 2, 3};
     int t = rnd.any(ts);
-    int M = rnd.wnext(N, t);
-    if (M < 1) M = 1;
+    int M = rnd.wnext(1, N, t);
 
     // Probability of far books
     double farProb = rnd.next(0.0, 1.0);
