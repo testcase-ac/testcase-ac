@@ -43,9 +43,12 @@ int main(int argc, char* argv[]) {
                     else if (ch == 'E') countE++;
                 }
             }
-            // After each floor (including the last), exactly one blank line
-            inf.readEoln();
+            if (l + 1 < L) {
+                inf.readEoln();
+            }
         }
+        // A blank line after the last floor is optional.
+        inf.eoln();
 
         // Exactly one 'S' and one 'E' per test case
         ensuref(countS == 1, "Test case %d: expected exactly one 'S', found %d", tc, countS);
