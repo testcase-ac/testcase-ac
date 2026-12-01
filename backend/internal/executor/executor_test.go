@@ -526,10 +526,15 @@ func TestRunCodeSimpleAPlusBSupportedLanguages(t *testing.T) {
 			}
 
 			timeLimit := 2.0
-			if tc.Lang == contracts.LanguageNodeJS {
+			memoryLimit := 256
+			switch tc.Lang {
+			case contracts.LanguageNodeJS:
 				timeLimit = 5.0
+			case contracts.LanguagePyPy3:
+				// PyPy sizes its startup nursery from the runner's CPU cache.
+				memoryLimit = DefaultRunLimits().MemoryMB
 			}
-			runResult := runCode(compileResult.Program.Dir, tc.Input, tc.Lang, timeLimit, 256, nil)
+			runResult := runCode(compileResult.Program.Dir, tc.Input, tc.Lang, timeLimit, memoryLimit, nil)
 			if !runResult.Success {
 				t.Fatalf("runCode() failed: %+v", runResult)
 			}
