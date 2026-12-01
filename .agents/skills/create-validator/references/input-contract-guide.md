@@ -13,7 +13,7 @@ A good validator should validate properties that the statement guarantees about 
 Build the input contract from these sources, in this order:
 
 1. The provided problem statement, including input format, bounds, guarantees, and official samples or format examples.
-2. Local testcase.ac defaults for cases where the statement is silent.
+2. Local testcase.ac defaults for details left open by both the text and the official examples.
 3. A local choice when the statement is ambiguous or contradictory.
 
 Only the provided statement and repo-local policy define validity. Existing solutions, generators, singlegens, fixed testcases, and `--validate-inputs` failures can expose conflicts, but they are not authority over the statement or local defaults.
@@ -51,13 +51,13 @@ Examples:
 
 ## 2. Contract From Local Defaults
 
-Apply the local defaults below only when the statement is silent and official samples or format examples do not clearly imply a broader form.
+Use these defaults for details that neither the statement text nor its official examples resolve.
 
 ### Formatting Defaults
 
 - Follow the stated line breaks and end the file immediately after the final newline.
 - Do not allow leading or trailing spaces unless the statement explicitly allows them, or an official example shows them and they are semantically meaningful enough to be intentional rather than a formatting mistake.
-- Separate stated values or fields with exactly one ASCII space. Also use exactly one ASCII space between words when the input is described as sentences or words. If the statement instead defines an entire line or string by an allowed character set containing spaces, allow repeated internal spaces.
+- If the text leaves a field separator unspecified, match its kind and count in the official sample input or format example. One ASCII space means exactly one space. One newline means exactly one newline.
 
 - Reject empty or whitespace-only input by default. For ordinary tokens or lines, require at least one non-whitespace character unless the statement explicitly allows an empty string, empty line, or whitespace-only line. A maximum length or allowed space character alone does not make the blank case valid. Allowing leading or trailing whitespace does not explicitly allow whitespace-only input.
 

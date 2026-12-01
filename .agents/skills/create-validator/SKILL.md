@@ -31,10 +31,7 @@ If the problem path is missing, ask before editing.
 1. Read the problem description and problem directory.
    - For local or remote PDFs, extract text and render pages when layout is ambiguous.
    - Do not copy problem descriptions into the repo.
-2. Extract the input contract using `references/input-contract-guide.md`. Separate:
-   - statement requirements;
-   - local defaults that apply because the statement is silent;
-   - ambiguous or policy-chosen rules that need `// CHECK`.
+2. Extract the input contract using `references/input-contract-guide.md`.
 3. Classify statement samples before saving them.
    - If the statement explicitly says examples are excluded from judging, illustrative only, or otherwise not subject to the normal input rules, do not save them as fixed testcases.
    - If the sample is clearly invalid under the extracted input contract, do not save it as a fixed testcase. Record the reason in the final report.
