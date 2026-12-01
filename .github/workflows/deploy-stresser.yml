@@ -15,7 +15,7 @@ on:
       - "deploy/util/runtime_image_hash.sh"
       - "third_party/testlib/**"
       - "tests/dockertest/run_test.sh"
-      - ".github/workflows/deploy-stresser.yml"
+      - "!backend/**/*_test.go"
   workflow_dispatch:
 
 permissions:

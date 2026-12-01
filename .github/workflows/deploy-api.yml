@@ -8,7 +8,7 @@ on:
       - "deploy/api.sh"
       - "deploy/build-author-index.go"
       - "testcase/**"
-      - ".github/workflows/deploy-api.yml"
+      - "!backend/**/*_test.go"
   workflow_dispatch:
 
 permissions:
