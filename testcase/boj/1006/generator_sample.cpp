@@ -61,16 +61,54 @@ CaseData makeCase(int mode) {
             tc.outer[i] = even ? pairFriendlyValue(tc.w) : pairBlockingValue(tc.w);
             tc.inner[i] = even ? pairBlockingValue(tc.w) : pairFriendlyValue(tc.w);
         }
-    } else {
+    } else if (mode == 5) {
         int low = rnd.next(1, max(1, tc.w / 3));
         int high = rnd.next(max(1, tc.w * 2 / 3), tc.w);
         for (int i = 0; i < tc.n; ++i) {
             tc.outer[i] = (i % 3 == 0) ? high : rnd.next(1, tc.w);
             tc.inner[i] = (i % 3 == 1) ? high : rnd.next(low, tc.w);
         }
+    } else {
+        // Wraparound combined with horizontal (col 1, col 2) pairs that force
+        // wraparound DP states to jump across columns 1-2 to index 0.
+        tc.n = rnd.next(4, 12);
+        tc.w = (rnd.next(0, 1) == 0) ? rnd.next(3, 20) : rnd.next(3, 10000);
+        tc.outer.assign(tc.n, 1);
+        tc.inner.assign(tc.n, 1);
+        int wrapType = rnd.next(0, 2); // 0: both, 1: outer only, 2: inner only
+        bool wrapOuter = (wrapType == 0 || wrapType == 1);
+        bool wrapInner = (wrapType == 0 || wrapType == 2);
+
+        auto makePair = [&](int& lowOut, int& highOut) {
+            int maxLow = max(1, (tc.w - 1) / 2);
+            lowOut = rnd.next(1, maxLow);
+            highOut = rnd.next(tc.w / 2 + 1, tc.w - lowOut);
+        };
+
+        auto fillRow = [&](vector<int>& row, bool wrap) {
+            for (int i = 1; i + 1 < tc.n - 1; i += 2) {
+                makePair(row[i], row[i + 1]);
+            }
+            if ((tc.n - 2) % 2 == 1) {
+                row[tc.n - 2] = (rnd.next(0, 1) == 0)
+                    ? pairBlockingValue(tc.w)
+                    : rnd.next(1, tc.w);
+            }
+            if (wrap) {
+                makePair(row[0], row[tc.n - 1]);
+            } else {
+                int minBlock0 = min(tc.w, max(tc.w / 2 + 1, tc.w - row[1] + 1));
+                int minBlockEnd = min(tc.w, max(tc.w / 2 + 1, tc.w - row[tc.n - 2] + 1));
+                row[0] = rnd.next(minBlock0, tc.w);
+                row[tc.n - 1] = rnd.next(minBlockEnd, tc.w);
+            }
+        };
+
+        fillRow(tc.outer, wrapOuter);
+        fillRow(tc.inner, wrapInner);
     }
 
-    if (tc.n > 1 && mode != 0) {
+    if (tc.n > 1 && mode != 0 && mode != 6) {
         if (rnd.next(0, 1) == 0) {
             tc.outer[0] = pairFriendlyValue(tc.w);
             tc.outer[tc.n - 1] = pairFriendlyValue(tc.w);
@@ -96,7 +134,7 @@ int main(int argc, char* argv[]) {
     int t = rnd.next(1, 8);
     vector<CaseData> cases;
     for (int i = 0; i < t; ++i) {
-        cases.push_back(makeCase(rnd.next(0, 5)));
+        cases.push_back(makeCase(rnd.next(0, 6)));
     }
 
     println(t);
