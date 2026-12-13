@@ -15,6 +15,7 @@ Start with the repo problem path and one or more target submissions. Use the sub
    - For a specific edge case, add a fixed testcase so it is covered every run. Prefer a small failing input that someone can trace by hand.
    - Use a `generator_*` for a family of cases when varying the input tests different behavior. Randomly returning the same fixed example spends iterations without adding coverage.
    - Use a deterministic `singlegen_*` when the failure needs a large input. Choose the smallest clear pattern that reliably reproduces it.
+     - Prefer Python for readability and to avoid C++ compile time, unless input generation is too slow.
    - Patch `validator.cpp` or a `correct_*` solution when the statement or an independently checked case shows a defect.
 3. Verify the repair.
    - Replay the target submissions and report their before/after verdicts.
