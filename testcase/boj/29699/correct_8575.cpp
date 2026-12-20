@@ -10,5 +10,5 @@ signed main()
     string s="WelcomeToSMUPC";
     int n;
     cin >> n;
-    cout << (n-1)%14;
+    cout << s[(n-1)%14];
 }

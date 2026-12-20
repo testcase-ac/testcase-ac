@@ -5,7 +5,7 @@ char arr[250][251];
 int R, C, dr[]={1,-1,0,0}, dc[]={0,0,1,-1},a,b;
 pair<int, int> dfs(int r, int c) {
 	pair<int, int> ret = {0,0};
-	if(arr[r][c] == 'o')
+	if(arr[r][c] == 'k')
 		ret = {1,0};
 	else if(arr[r][c] == 'v')
 		ret = {0,1};

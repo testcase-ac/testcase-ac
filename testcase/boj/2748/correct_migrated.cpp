@@ -1,7 +1,8 @@
 #include <iostream>
 using namespace std;
 int main() {
-    int dp[91],n;
+    long long dp[91];
+    int n;
     cin>>n;
     dp[0]=0;
     dp[1]=1;
