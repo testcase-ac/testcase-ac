@@ -1,4 +1,4 @@
-import { keepPreviousData, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -10,7 +10,6 @@ import { listProblems } from "../api";
 import ProblemStatusBadge from "../components/ProblemStatusBadge";
 import { useI18n } from "../lib/i18n";
 import { problemHref } from "../lib/problemLinks";
-import { cn } from "../lib/utils";
 import type { ProblemTypeSummary } from "../types";
 
 const PAGE_SIZE = 50;
@@ -54,7 +53,6 @@ export default function HomePage() {
       }
       return data;
     },
-    placeholderData: keepPreviousData,
   });
   const { data: cachedProblemTypes = [] } = useQuery<ProblemTypeSummary[]>({
     queryKey: ["problemTypes"],
@@ -65,7 +63,7 @@ export default function HomePage() {
   const problemTypes = problemsQuery.data?.problemTypes ?? cachedProblemTypes;
   const nextCursor = problemsQuery.data?.nextCursor ?? null;
   const totalProblems = problemsQuery.data?.total ?? null;
-  const loading = problemsQuery.isPending || problemsQuery.isPlaceholderData;
+  const loading = problemsQuery.isPending;
   const error = problemsQuery.error instanceof Error ? problemsQuery.error.message : null;
 
   useEffect(() => () => window.clearTimeout(debounceTimerRef.current), []);
@@ -182,17 +180,17 @@ export default function HomePage() {
           onNext={goToNextPage}
         />
         {error && <p className="text-sm font-medium text-destructive">{error}</p>}
-        {problems.length === 0 ? (
-          !error && (
-            <p className="text-sm text-muted-foreground">
-              {loading ? t("home.state.loading") : t("home.state.empty")}
-            </p>
-          )
+        {loading ? (
+          <div role="status" className="space-y-3">
+            <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
+              <div className="h-full w-1/3 rounded-full bg-primary animate-loading-bar motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-40" />
+            </div>
+            <p className="text-sm text-muted-foreground">{t("home.state.loading")}</p>
+          </div>
+        ) : problems.length === 0 ? (
+          !error && <p className="text-sm text-muted-foreground">{t("home.state.empty")}</p>
         ) : (
-          <ul
-            aria-busy={loading}
-            className={cn("space-y-2 transition-opacity", loading && "opacity-60")}
-          >
+          <ul className="space-y-2">
             {problems.map((p) => (
               <li key={`${p.problemType}/${p.externalId}`}>
                 <Link
