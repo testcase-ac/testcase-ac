@@ -1,6 +1,6 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Search } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,8 @@ import { listProblems } from "../api";
 import ProblemStatusBadge from "../components/ProblemStatusBadge";
 import { useI18n } from "../lib/i18n";
 import { problemHref } from "../lib/problemLinks";
+import { cn } from "../lib/utils";
+import type { ProblemTypeSummary } from "../types";
 
 const PAGE_SIZE = 50;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -38,19 +40,35 @@ export default function HomePage() {
   const normalizedQuery = normalizeSearchQuery(inputQuery);
   const isSearchPending = normalizedQuery !== search.query;
 
+  const queryClient = useQueryClient();
   const currentCursor = search.pageCursors[search.pageIndex] ?? "";
   const problemsQuery = useQuery({
     queryKey: ["problems", { query: search.query, cursor: currentCursor, limit: PAGE_SIZE }],
-    queryFn: ({ signal }) =>
-      listProblems({ q: search.query, limit: PAGE_SIZE, cursor: currentCursor }, signal),
+    queryFn: async ({ signal }) => {
+      const data = await listProblems(
+        { q: search.query, limit: PAGE_SIZE, cursor: currentCursor },
+        signal,
+      );
+      if (data.problemTypes.length > 0) {
+        queryClient.setQueryData(["problemTypes"], data.problemTypes);
+      }
+      return data;
+    },
     placeholderData: keepPreviousData,
   });
+  const { data: cachedProblemTypes = [] } = useQuery<ProblemTypeSummary[]>({
+    queryKey: ["problemTypes"],
+    queryFn: skipToken,
+    gcTime: Infinity,
+  });
   const problems = problemsQuery.data?.problems ?? [];
-  const problemTypes = problemsQuery.data?.problemTypes ?? [];
+  const problemTypes = problemsQuery.data?.problemTypes ?? cachedProblemTypes;
   const nextCursor = problemsQuery.data?.nextCursor ?? null;
   const totalProblems = problemsQuery.data?.total ?? null;
   const loading = problemsQuery.isPending || problemsQuery.isPlaceholderData;
   const error = problemsQuery.error instanceof Error ? problemsQuery.error.message : null;
+
+  useEffect(() => () => window.clearTimeout(debounceTimerRef.current), []);
 
   function commitSearch(rawValue: string) {
     window.clearTimeout(debounceTimerRef.current);
@@ -107,7 +125,7 @@ export default function HomePage() {
           <Link to="/custom-invocation">{t("home.custom.link")}</Link>
         </Button>
       </div>
-      {!loading && !error && problemTypes.length > 0 && (
+      {problemTypes.length > 0 && (
         <div className="space-y-3">
           <h2 className="text-lg font-semibold">{t("home.problemTypes")}</h2>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -152,12 +170,7 @@ export default function HomePage() {
           }}
         />
       </div>
-      {loading && <p className="text-sm text-muted-foreground">{t("home.state.loading")}</p>}
-      {error && <p className="text-sm font-medium text-destructive">{error}</p>}
-      {!loading && !error && problems.length === 0 && (
-        <p className="text-sm text-muted-foreground">{t("home.state.empty")}</p>
-      )}
-      {!error && (
+      <div className="min-h-lvh space-y-6">
         <PaginationControls
           pageIndex={search.pageIndex}
           shown={problems.length}
@@ -168,42 +181,54 @@ export default function HomePage() {
           onPrevious={goToPreviousPage}
           onNext={goToNextPage}
         />
-      )}
-      <ul className="space-y-2">
-        {problems.map((p) => (
-          <li key={`${p.problemType}/${p.externalId}`}>
-            <Link
-              to={problemHref(p)}
-              className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-2 rounded-md border bg-card p-3 text-card-foreground transition-colors hover:border-primary hover:no-underline sm:grid-cols-[84px_96px_minmax(0,1fr)] sm:p-4"
-            >
-              <Badge variant="secondary" className="w-fit lowercase">
-                {p.problemType}
-              </Badge>
-              <span className="font-mono text-sm text-muted-foreground">{p.externalId}</span>
-              <span className="flex min-w-0 items-center justify-between gap-1.5">
-                <span className="min-w-0 truncate font-medium">{p.title ?? t("home.untitled")}</span>
-                <ProblemStatusBadge
-                  runnable={p.runnable}
-                  hasGenerator={p.hasGenerator}
-                  outputOnly={p.outputOnly}
-                />
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {!error && problems.length > 0 && (
-        <PaginationControls
-          pageIndex={search.pageIndex}
-          shown={problems.length}
-          total={totalProblems}
-          loading={loading || isSearchPending}
-          canPrevious={search.pageIndex > 0}
-          canNext={Boolean(nextCursor)}
-          onPrevious={goToPreviousPage}
-          onNext={goToNextPage}
-        />
-      )}
+        {error && <p className="text-sm font-medium text-destructive">{error}</p>}
+        {problems.length === 0 ? (
+          !error && (
+            <p className="text-sm text-muted-foreground">
+              {loading ? t("home.state.loading") : t("home.state.empty")}
+            </p>
+          )
+        ) : (
+          <ul
+            aria-busy={loading}
+            className={cn("space-y-2 transition-opacity", loading && "opacity-60")}
+          >
+            {problems.map((p) => (
+              <li key={`${p.problemType}/${p.externalId}`}>
+                <Link
+                  to={problemHref(p)}
+                  className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-2 rounded-md border bg-card p-3 text-card-foreground transition-colors hover:border-primary hover:no-underline sm:grid-cols-[84px_96px_minmax(0,1fr)] sm:p-4"
+                >
+                  <Badge variant="secondary" className="w-fit lowercase">
+                    {p.problemType}
+                  </Badge>
+                  <span className="font-mono text-sm text-muted-foreground">{p.externalId}</span>
+                  <span className="flex min-w-0 items-center justify-between gap-1.5">
+                    <span className="min-w-0 truncate font-medium">{p.title ?? t("home.untitled")}</span>
+                    <ProblemStatusBadge
+                      runnable={p.runnable}
+                      hasGenerator={p.hasGenerator}
+                      outputOnly={p.outputOnly}
+                    />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        {problems.length > 0 && (
+          <PaginationControls
+            pageIndex={search.pageIndex}
+            shown={problems.length}
+            total={totalProblems}
+            loading={loading || isSearchPending}
+            canPrevious={search.pageIndex > 0}
+            canNext={Boolean(nextCursor)}
+            onPrevious={goToPreviousPage}
+            onNext={goToNextPage}
+          />
+        )}
+      </div>
     </section>
   );
 }
@@ -229,14 +254,14 @@ function PaginationControls({
 }) {
   const { t } = useI18n();
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <span className="text-sm text-muted-foreground">
+    <div className="flex flex-col items-start gap-2 sm:flex-row sm:flex-nowrap sm:items-center sm:justify-between sm:gap-3">
+      <span className="min-w-0 max-w-full truncate text-sm text-muted-foreground">
         {t("pagination.page", { page: pageIndex + 1 })}
         {shown && shown > 0 && total !== null && total !== undefined
           ? ` · ${t("pagination.shown", { count: shown, total })}`
           : ""}
       </span>
-      <div className="flex gap-2">
+      <div className="flex shrink-0 gap-2">
         <Button
           type="button"
           variant="outline"
