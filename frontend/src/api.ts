@@ -51,6 +51,7 @@ export function getStats(): Promise<StatsResponse> {
 
 export function listProblems(
   params: { q?: string; problemType?: string; limit?: number; cursor?: string } = {},
+  signal?: AbortSignal,
 ): Promise<ProblemList> {
   const qs = new URLSearchParams();
   if (params.q) qs.set("q", params.q);
@@ -58,7 +59,7 @@ export function listProblems(
   if (params.limit) qs.set("limit", String(params.limit));
   if (params.cursor) qs.set("cursor", params.cursor);
   const suffix = qs.toString() ? `?${qs.toString()}` : "";
-  return request<ProblemList>(`/api/problems${suffix}`);
+  return request<ProblemList>(`/api/problems${suffix}`, { signal });
 }
 
 export function getProblem(problemType: string, externalId: string): Promise<ProblemDetail> {

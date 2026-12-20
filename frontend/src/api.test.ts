@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { submitStress } from "./api";
+import { listProblems, submitStress } from "./api";
 import type { StressProgress, StressRequest } from "./types";
 
 const request: StressRequest = {
@@ -62,5 +62,26 @@ describe("stress progress stream", () => {
     expect(events).toEqual(["finalizing", "resolved"]);
     expect(result).toMatchObject({ requestId: "request-2" });
     expect(requestAnimationFrame).not.toHaveBeenCalled();
+  });
+});
+
+describe("listProblems", () => {
+  it("encodes search parameters and forwards AbortSignal to fetch", async () => {
+    const fetchMock = vi.fn<typeof fetch>(
+      async () =>
+        new Response(
+          JSON.stringify({ problems: [], problemTypes: [], nextCursor: null, total: 0 }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const controller = new AbortController();
+
+    await listProblems({ q: "10845", limit: 50, cursor: "50" }, controller.signal);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toMatch(/\/api\/problems\?q=10845&limit=50&cursor=50$/);
+    expect(init?.signal).toBe(controller.signal);
   });
 });

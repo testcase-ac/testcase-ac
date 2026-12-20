@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronRight, Search } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { Badge } from "@/components/ui/badge";
@@ -12,16 +12,37 @@ import { useI18n } from "../lib/i18n";
 import { problemHref } from "../lib/problemLinks";
 
 const PAGE_SIZE = 50;
+const SEARCH_DEBOUNCE_MS = 300;
+
+interface SearchState {
+  query: string;
+  pageIndex: number;
+  pageCursors: string[];
+}
+
+const INITIAL_SEARCH_STATE: SearchState = {
+  query: "",
+  pageIndex: 0,
+  pageCursors: [""],
+};
+
+function normalizeSearchQuery(value: string): string {
+  return value.trim().toLowerCase();
+}
 
 export default function HomePage() {
   const { t } = useI18n();
-  const [query, setQuery] = useState("");
-  const [pageIndex, setPageIndex] = useState(0);
-  const [pageCursors, setPageCursors] = useState<string[]>([""]);
-  const currentCursor = pageCursors[pageIndex] ?? "";
+  const [inputQuery, setInputQuery] = useState("");
+  const [search, setSearch] = useState<SearchState>(INITIAL_SEARCH_STATE);
+  const debounceTimerRef = useRef<number | undefined>(undefined);
+  const normalizedQuery = normalizeSearchQuery(inputQuery);
+  const isSearchPending = normalizedQuery !== search.query;
+
+  const currentCursor = search.pageCursors[search.pageIndex] ?? "";
   const problemsQuery = useQuery({
-    queryKey: ["problems", { query, cursor: currentCursor, limit: PAGE_SIZE }],
-    queryFn: () => listProblems({ q: query, limit: PAGE_SIZE, cursor: currentCursor }),
+    queryKey: ["problems", { query: search.query, cursor: currentCursor, limit: PAGE_SIZE }],
+    queryFn: ({ signal }) =>
+      listProblems({ q: search.query, limit: PAGE_SIZE, cursor: currentCursor }, signal),
     placeholderData: keepPreviousData,
   });
   const problems = problemsQuery.data?.problems ?? [];
@@ -31,24 +52,41 @@ export default function HomePage() {
   const loading = problemsQuery.isPending || problemsQuery.isPlaceholderData;
   const error = problemsQuery.error instanceof Error ? problemsQuery.error.message : null;
 
+  function commitSearch(rawValue: string) {
+    window.clearTimeout(debounceTimerRef.current);
+    const nextQuery = normalizeSearchQuery(rawValue);
+    setSearch((current) =>
+      current.query === nextQuery
+        ? current
+        : { query: nextQuery, pageIndex: 0, pageCursors: [""] },
+    );
+  }
+
   function onQueryChange(value: string) {
-    setQuery(value);
-    setPageIndex(0);
-    setPageCursors([""]);
+    setInputQuery(value);
+    window.clearTimeout(debounceTimerRef.current);
+    if (normalizeSearchQuery(value) === "") {
+      commitSearch(value);
+      return;
+    }
+    debounceTimerRef.current = window.setTimeout(() => commitSearch(value), SEARCH_DEBOUNCE_MS);
   }
 
   function goToPreviousPage() {
-    setPageIndex((value) => Math.max(0, value - 1));
+    setSearch((current) =>
+      current.pageIndex === 0 ? current : { ...current, pageIndex: current.pageIndex - 1 },
+    );
   }
 
   function goToNextPage() {
     if (!nextCursor) return;
-    setPageCursors((value) => {
-      const next = value.slice(0, pageIndex + 1);
-      next[pageIndex + 1] = nextCursor;
-      return next;
+    const expectedQuery = search.query;
+    setSearch((current) => {
+      if (current.query !== expectedQuery) return current;
+      const pageCursors = current.pageCursors.slice(0, current.pageIndex + 1);
+      pageCursors[current.pageIndex + 1] = nextCursor;
+      return { ...current, pageIndex: current.pageIndex + 1, pageCursors };
     });
-    setPageIndex((value) => value + 1);
   }
 
   return (
@@ -105,8 +143,13 @@ export default function HomePage() {
           type="search"
           className="pl-9"
           placeholder={t("home.search.placeholder")}
-          value={query}
+          value={inputQuery}
           onChange={(e) => onQueryChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              commitSearch(e.currentTarget.value);
+            }
+          }}
         />
       </div>
       {loading && <p className="text-sm text-muted-foreground">{t("home.state.loading")}</p>}
@@ -116,11 +159,11 @@ export default function HomePage() {
       )}
       {!error && (
         <PaginationControls
-          pageIndex={pageIndex}
+          pageIndex={search.pageIndex}
           shown={problems.length}
           total={totalProblems}
-          loading={loading}
-          canPrevious={pageIndex > 0}
+          loading={loading || isSearchPending}
+          canPrevious={search.pageIndex > 0}
           canNext={Boolean(nextCursor)}
           onPrevious={goToPreviousPage}
           onNext={goToNextPage}
@@ -151,11 +194,11 @@ export default function HomePage() {
       </ul>
       {!error && problems.length > 0 && (
         <PaginationControls
-          pageIndex={pageIndex}
+          pageIndex={search.pageIndex}
           shown={problems.length}
           total={totalProblems}
-          loading={loading}
-          canPrevious={pageIndex > 0}
+          loading={loading || isSearchPending}
+          canPrevious={search.pageIndex > 0}
           canNext={Boolean(nextCursor)}
           onPrevious={goToPreviousPage}
           onNext={goToNextPage}
