@@ -10,7 +10,7 @@ def generate_random_large_numbers():
     n = random.choice('123456789') + ''.join(random.choices('0123456789', k=n_len-1))
     return m, n
 m, n = generate_random_large_numbers()
-if len(m)<len(n):
+if (len(m), m) < (len(n), n):
   t=m
   m=n
   n=t

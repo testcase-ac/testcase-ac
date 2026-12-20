@@ -8,7 +8,7 @@ def main():
     N = 100000
     out_lines = [str(N)]
     out_lines.extend(["1"] * N)
-    sys.stdout.write("\n".join(out_lines))
+    sys.stdout.write("\n".join(out_lines) + "\n")
 
 if __name__ == "__main__":
     main()

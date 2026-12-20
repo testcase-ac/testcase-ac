@@ -37,13 +37,15 @@ int main(int argc, char* argv[]) {
     cout << N << " " << M << endl;
     for (int i = 0; i < N; i++) {
         for (int j = 0; j < M; j++) {
-            cout << value_dis(gen) << " ";
+            if (j) cout << " ";
+            cout << value_dis(gen);
         }
         cout << endl;
     }
     for (int i = 0; i < N; i++) {
         for (int j = 0; j < M; j++) {
-            cout << value_dis(gen) << " ";
+            if (j) cout << " ";
+            cout << value_dis(gen);
         }
         cout << endl;
     } return 0;

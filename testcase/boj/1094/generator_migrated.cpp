@@ -29,5 +29,5 @@ int main(int argc, char* argv[]) {
     random_device rd;
     mt19937 gen(rd());
     uniform_int_distribution<int> dist(1,64);
-    cout<<dist(gen);
+    cout<<dist(gen)<<'\n';
 }
