@@ -29,6 +29,8 @@ const requestIDContextKey contextKey = "requestID"
 type App struct {
 	settings     Settings
 	catalog      map[[2]string]Problem
+	problems     []indexedProblem
+	problemTypes []ProblemTypeSummary
 	typeMetadata map[string]TypeMetadata
 	stress       stressService
 	rateLimiter  *RateLimiter
@@ -45,9 +47,12 @@ func NewAppWithTypeMetadata(settings Settings, catalog map[[2]string]Problem, ty
 			slog.Error("stats_disabled", "err", err)
 		}
 	}
+	problems, problemTypes := buildProblemIndex(catalog, typeMetadata)
 	return &App{
 		settings:     settings,
 		catalog:      catalog,
+		problems:     problems,
+		problemTypes: problemTypes,
 		typeMetadata: typeMetadata,
 		rateLimiter:  NewRateLimiter(settings.RateLimitMax, settings.RateLimitWindowS),
 		validate:     validator.New(validator.WithRequiredStructEnabled()),
@@ -107,60 +112,48 @@ func (a *App) handleListProblems(w http.ResponseWriter, r *http.Request) {
 			start = parsed
 		}
 	}
-	isFirstPage := start == 0
-
-	items := make([]ProblemSummary, 0, len(a.catalog))
+	page := make([]ProblemSummary, 0, min(limit, len(a.problems)))
+	total := 0
 	runnableTotal := 0
 	knownProblemType := problemTypeFilter == ""
-	for _, problem := range a.catalog {
+	for i := range a.problems {
+		entry := &a.problems[i]
 		if problemTypeFilter != "" {
-			if problem.ProblemType != problemTypeFilter {
+			if entry.summary.ProblemType != problemTypeFilter {
 				continue
 			}
 			knownProblemType = true
 		}
-		if query != "" {
-			haystack := strings.ToLower(problem.ProblemType + "/" + problem.ExternalID + " " + problem.Title)
-			if !strings.Contains(haystack, query) {
-				continue
-			}
+		if query != "" && !strings.Contains(entry.haystack, query) {
+			continue
 		}
-		if problem.Runnable {
+		if total >= start && len(page) < limit {
+			page = append(page, entry.summary)
+		}
+		total++
+		if entry.summary.Runnable {
 			runnableTotal++
 		}
-		items = append(items, ProblemSummary{
-			ProblemType:  problem.ProblemType,
-			ExternalID:   problem.ExternalID,
-			Title:        nilIfEmpty(problem.Title),
-			Runnable:     problem.Runnable,
-			HasGenerator: len(problem.Generators) > 0,
-			OutputOnly:   problem.OutputOnly,
-		})
 	}
-	sortProblemSummaries(items)
 
-	if start > len(items) {
-		start = len(items)
-	}
-	end := min(start+limit, len(items))
-	page := items[start:end]
 	var nextCursor *string
-	if end < len(items) {
-		nextCursor = new(strconv.Itoa(end))
+	// Subtract limit from total to avoid int overflow when start is large.
+	if start < total-limit {
+		nextCursor = new(strconv.Itoa(start + limit))
 	}
 	response := ProblemList{
 		Problems:     page,
-		ProblemTypes: a.problemTypeSummaries(),
+		ProblemTypes: a.problemTypes,
 		NextCursor:   nextCursor,
-		Total:        len(items),
+		Total:        total,
 	}
 	if problemTypeFilter != "" {
 		if typeMeta, ok := a.typeMetadata[problemTypeFilter]; ok {
 			response.TypeMetadata = &typeMeta
 		}
 	}
-	if query != "" && isFirstPage && knownProblemType {
-		logProblemSearch(r.Context(), query, problemTypeFilter, len(items), runnableTotal)
+	if query != "" && start == 0 && knownProblemType {
+		logProblemSearch(r.Context(), query, problemTypeFilter, total, runnableTotal)
 	}
 	writeJSON(w, http.StatusOK, response)
 }
@@ -191,33 +184,6 @@ func truncateRunes(value string, maxRunes int) (string, bool) {
 		count++
 	}
 	return value, false
-}
-
-func (a *App) problemTypeSummaries() []ProblemTypeSummary {
-	counts := make(map[string]int)
-	runnableCounts := make(map[string]int)
-	for _, problem := range a.catalog {
-		counts[problem.ProblemType]++
-		if problem.Runnable {
-			runnableCounts[problem.ProblemType]++
-		}
-	}
-
-	items := make([]ProblemTypeSummary, 0, len(counts))
-	for problemType, total := range counts {
-		label := ""
-		if typeMeta, ok := a.typeMetadata[problemType]; ok {
-			label = typeMeta.Label
-		}
-		items = append(items, ProblemTypeSummary{
-			ProblemType: problemType,
-			Label:       nilIfEmpty(label),
-			Total:       total,
-			Runnable:    runnableCounts[problemType],
-		})
-	}
-	sortProblemTypeSummaries(items)
-	return items
 }
 
 func (a *App) handleGetProblem(w http.ResponseWriter, r *http.Request) {

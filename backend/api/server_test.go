@@ -7,9 +7,11 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -642,6 +644,61 @@ func TestListProblemsReportsGeneratorAndOutputOnlyStatus(t *testing.T) {
 	}
 	if len(response.Problems) != 2 || response.Problems[0].HasGenerator || response.Problems[0].OutputOnly || !response.Problems[1].OutputOnly {
 		t.Fatalf("Problems = %#v, want generator and output-only status in summaries", response.Problems)
+	}
+}
+
+func TestListProblemsSortsFiltersAndPaginates(t *testing.T) {
+	app := newTestApp(
+		Settings{RateLimitMax: 100, RateLimitWindowS: 60},
+		map[[2]string]Problem{
+			{"boj", "10"}:  {ProblemType: "boj", ExternalID: "10", Title: "Ten", Runnable: true},
+			{"boj", "2"}:   {ProblemType: "boj", ExternalID: "2", Title: "Two", Runnable: false},
+			{"koi", "100"}: {ProblemType: "koi", ExternalID: "100", Title: "Ten Alpha", Runnable: true},
+		},
+		okStresserClient{},
+	)
+	fetch := func(targetApp *App, target string) ProblemList {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		rec := httptest.NewRecorder()
+		targetApp.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, body = %s", target, rec.Code, rec.Body.String())
+		}
+		var out ProblemList
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("json.Unmarshal(%s) error = %v", target, err)
+		}
+		return out
+	}
+
+	page1 := fetch(app, "/api/problems?limit=2")
+	if page1.Total != 3 || len(page1.Problems) != 2 || page1.Problems[0].ExternalID != "2" || page1.Problems[1].ExternalID != "10" {
+		t.Fatalf("page1 = %#v, want boj/2 then boj/10 of total 3", page1)
+	}
+	if page1.NextCursor == nil || *page1.NextCursor != "2" {
+		t.Fatalf("page1.NextCursor = %v, want %q", page1.NextCursor, "2")
+	}
+
+	page2 := fetch(app, "/api/problems?limit=2&cursor="+*page1.NextCursor)
+	if page2.Total != 3 || len(page2.Problems) != 1 || page2.Problems[0].ProblemType != "koi" || page2.NextCursor != nil {
+		t.Fatalf("page2 = %#v, want final koi/100 with nil NextCursor", page2)
+	}
+
+	filtered := fetch(app, "/api/problems?problemType=boj&q=TEN")
+	if filtered.Total != 1 || len(filtered.Problems) != 1 || filtered.Problems[0].ExternalID != "10" || filtered.NextCursor != nil {
+		t.Fatalf("filtered = %#v, want boj/10 only", filtered)
+	}
+
+	pastEnd := fetch(app, "/api/problems?limit=2&cursor="+strconv.Itoa(math.MaxInt))
+	if pastEnd.Total != 3 || pastEnd.Problems == nil || len(pastEnd.Problems) != 0 || pastEnd.NextCursor != nil {
+		t.Fatalf("pastEnd = %#v, want non-nil empty slice and nil NextCursor", pastEnd)
+	}
+
+	emptyApp := newTestApp(Settings{RateLimitMax: 10, RateLimitWindowS: 60}, nil, okStresserClient{})
+	empty := fetch(emptyApp, "/api/problems")
+	if empty.Problems == nil || len(empty.Problems) != 0 || empty.ProblemTypes == nil || len(empty.ProblemTypes) != 0 {
+		t.Fatalf("empty = %#v, want non-nil empty slices", empty)
 	}
 }
 
