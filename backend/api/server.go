@@ -17,7 +17,10 @@ import (
 	"github.com/testcase-ac/testcase-ac/backend/api/stresser"
 )
 
-const requestIDHeader = "X-Request-Id"
+const (
+	requestIDHeader           = "X-Request-Id"
+	maxLoggedSearchQueryRunes = 128
+)
 
 type contextKey string
 
@@ -104,17 +107,26 @@ func (a *App) handleListProblems(w http.ResponseWriter, r *http.Request) {
 			start = parsed
 		}
 	}
+	isFirstPage := start == 0
 
 	items := make([]ProblemSummary, 0, len(a.catalog))
+	runnableTotal := 0
+	knownProblemType := problemTypeFilter == ""
 	for _, problem := range a.catalog {
-		if problemTypeFilter != "" && problem.ProblemType != problemTypeFilter {
-			continue
+		if problemTypeFilter != "" {
+			if problem.ProblemType != problemTypeFilter {
+				continue
+			}
+			knownProblemType = true
 		}
 		if query != "" {
 			haystack := strings.ToLower(problem.ProblemType + "/" + problem.ExternalID + " " + problem.Title)
 			if !strings.Contains(haystack, query) {
 				continue
 			}
+		}
+		if problem.Runnable {
+			runnableTotal++
 		}
 		items = append(items, ProblemSummary{
 			ProblemType:  problem.ProblemType,
@@ -147,7 +159,38 @@ func (a *App) handleListProblems(w http.ResponseWriter, r *http.Request) {
 			response.TypeMetadata = &typeMeta
 		}
 	}
+	if query != "" && isFirstPage && knownProblemType {
+		logProblemSearch(r.Context(), query, problemTypeFilter, len(items), runnableTotal)
+	}
 	writeJSON(w, http.StatusOK, response)
+}
+
+func logProblemSearch(ctx context.Context, query, problemTypeFilter string, total, runnableTotal int) {
+	loggedQuery, truncated := truncateRunes(query, maxLoggedSearchQueryRunes)
+	attrs := []any{
+		"request_id", requestIDFromContext(ctx),
+		"query", loggedQuery,
+		"total", total,
+		"runnable_total", runnableTotal,
+	}
+	if truncated {
+		attrs = append(attrs, "query_truncated", true)
+	}
+	if problemTypeFilter != "" {
+		attrs = append(attrs, "problem_type", problemTypeFilter)
+	}
+	slog.Info("problem_search", attrs...)
+}
+
+func truncateRunes(value string, maxRunes int) (string, bool) {
+	count := 0
+	for i := range value {
+		if count == maxRunes {
+			return value[:i], true
+		}
+		count++
+	}
+	return value, false
 }
 
 func (a *App) problemTypeSummaries() []ProblemTypeSummary {

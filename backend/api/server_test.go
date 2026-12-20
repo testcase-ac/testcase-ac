@@ -5,8 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -877,5 +880,181 @@ func TestHandleCustomStressRejectsOversizedBody(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), maxStressRequestBodyBytesMsg) {
 		t.Fatalf("body = %s, want request body limit error", rec.Body.String())
+	}
+}
+
+// captureJSONLogs replaces the process-global default logger; callers must not use t.Parallel().
+func captureJSONLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var output bytes.Buffer
+	originalLogger := slog.Default()
+	originalWriter := log.Writer()
+	originalFlags := log.Flags()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
+	t.Cleanup(func() {
+		slog.SetDefault(originalLogger)
+		log.SetOutput(originalWriter)
+		log.SetFlags(originalFlags)
+	})
+	return &output
+}
+
+func parseSearchLogEvents(t *testing.T, buf *bytes.Buffer) []map[string]any {
+	t.Helper()
+	var events []map[string]any
+	for line := range strings.SplitSeq(strings.TrimSpace(buf.String()), "\n") {
+		if line == "" {
+			continue
+		}
+		var record map[string]any
+		if err := json.Unmarshal([]byte(line), &record); err != nil {
+			t.Fatalf("json.Unmarshal(%q) error = %v", line, err)
+		}
+		if record["msg"] == "problem_search" {
+			events = append(events, record)
+		}
+	}
+	return events
+}
+
+func TestListProblemsLogsSearchQueriesAndResultCounts(t *testing.T) {
+	app := newTestApp(
+		Settings{RateLimitMax: 100, RateLimitWindowS: 10},
+		map[[2]string]Problem{
+			{"boj", "1000"}:  {ProblemType: "boj", ExternalID: "1000", Title: "A+B", Runnable: true},
+			{"boj", "10000"}: {ProblemType: "boj", ExternalID: "10000", Title: "원 영역", Runnable: false},
+			{"boj", "12865"}: {ProblemType: "boj", ExternalID: "12865", Title: "평범한 배낭", Runnable: false},
+		},
+		okStresserClient{},
+	)
+
+	t.Run("logs empty result searches with normalized query and request id", func(t *testing.T) {
+		logs := captureJSONLogs(t)
+		req := httptest.NewRequest(http.MethodGet, "/api/problems?q=%20BOJ%2010845%20&limit=50", nil)
+		rec := httptest.NewRecorder()
+		app.Handler().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		events := parseSearchLogEvents(t, logs)
+		if len(events) != 1 {
+			t.Fatalf("problem_search events = %d, want 1 (%v)", len(events), events)
+		}
+		event := events[0]
+		if event["request_id"] != rec.Header().Get(requestIDHeader) {
+			t.Fatalf("request_id = %v, want %q", event["request_id"], rec.Header().Get(requestIDHeader))
+		}
+		if event["query"] != "boj 10845" {
+			t.Fatalf("query = %v, want %q", event["query"], "boj 10845")
+		}
+		if event["total"] != float64(0) || event["runnable_total"] != float64(0) {
+			t.Fatalf("counts = (total=%v, runnable_total=%v), want (0, 0)", event["total"], event["runnable_total"])
+		}
+		if _, exists := event["query_truncated"]; exists {
+			t.Fatalf("unexpected query_truncated field in %v", event)
+		}
+		if _, exists := event["problem_type"]; exists {
+			t.Fatalf("unexpected problem_type field in %v", event)
+		}
+	})
+
+	t.Run("logs total and runnable_total across all matches even with small limit", func(t *testing.T) {
+		logs := captureJSONLogs(t)
+		req := httptest.NewRequest(http.MethodGet, "/api/problems?q=1000&problemType=boj&limit=1", nil)
+		rec := httptest.NewRecorder()
+		app.Handler().ServeHTTP(rec, req)
+
+		events := parseSearchLogEvents(t, logs)
+		if len(events) != 1 {
+			t.Fatalf("problem_search events = %d, want 1", len(events))
+		}
+		event := events[0]
+		if event["total"] != float64(2) || event["runnable_total"] != float64(1) {
+			t.Fatalf("counts = (total=%v, runnable_total=%v), want (2, 1)", event["total"], event["runnable_total"])
+		}
+		if event["problem_type"] != "boj" {
+			t.Fatalf("problem_type = %v, want %q", event["problem_type"], "boj")
+		}
+	})
+
+	t.Run("logs non-runnable-only matches with total > 0 and runnable_total == 0", func(t *testing.T) {
+		logs := captureJSONLogs(t)
+		req := httptest.NewRequest(http.MethodGet, "/api/problems?q=12865", nil)
+		rec := httptest.NewRecorder()
+		app.Handler().ServeHTTP(rec, req)
+
+		events := parseSearchLogEvents(t, logs)
+		if len(events) != 1 {
+			t.Fatalf("problem_search events = %d, want 1", len(events))
+		}
+		if events[0]["total"] != float64(1) || events[0]["runnable_total"] != float64(0) {
+			t.Fatalf("counts = (total=%v, runnable_total=%v), want (1, 0)", events[0]["total"], events[0]["runnable_total"])
+		}
+	})
+
+	t.Run("skips logging for empty queries, pagination, unknown problemType, and invalid params", func(t *testing.T) {
+		logs := captureJSONLogs(t)
+		for _, target := range []string{
+			"/api/problems",
+			"/api/problems?q=%20%20",
+			"/api/problems?q=1000&cursor=1",
+			"/api/problems?q=10845&cursor=50",
+			"/api/problems?q=1000&problemType=unknown",
+			"/api/problems?q=1000&limit=999",
+			"/api/problems?q=1000&cursor=bad",
+		} {
+			req := httptest.NewRequest(http.MethodGet, target, nil)
+			rec := httptest.NewRecorder()
+			app.Handler().ServeHTTP(rec, req)
+		}
+
+		if events := parseSearchLogEvents(t, logs); len(events) != 0 {
+			t.Fatalf("problem_search events = %v, want none", events)
+		}
+	})
+
+	t.Run("truncates overly long multi-byte queries cleanly", func(t *testing.T) {
+		logs := captureJSONLogs(t)
+		longQuery := strings.Repeat("배", maxLoggedSearchQueryRunes+20)
+		req := httptest.NewRequest(http.MethodGet, "/api/problems?q="+url.QueryEscape(longQuery), nil)
+		rec := httptest.NewRecorder()
+		app.Handler().ServeHTTP(rec, req)
+
+		events := parseSearchLogEvents(t, logs)
+		if len(events) != 1 {
+			t.Fatalf("problem_search events = %d, want 1", len(events))
+		}
+		wantQuery := strings.Repeat("배", maxLoggedSearchQueryRunes)
+		if events[0]["query"] != wantQuery {
+			t.Fatalf("query = %q, want %q", events[0]["query"], wantQuery)
+		}
+		if events[0]["query_truncated"] != true {
+			t.Fatalf("query_truncated = %v, want true", events[0]["query_truncated"])
+		}
+	})
+}
+
+func TestTruncateRunes(t *testing.T) {
+	tests := []struct {
+		name          string
+		input         string
+		maxRunes      int
+		want          string
+		wantTruncated bool
+	}{
+		{name: "exact limit", input: strings.Repeat("a", 128), maxRunes: 128, want: strings.Repeat("a", 128), wantTruncated: false},
+		{name: "one over limit", input: strings.Repeat("a", 129), maxRunes: 128, want: strings.Repeat("a", 128), wantTruncated: true},
+		{name: "multi-byte hangul", input: "가나다라", maxRunes: 3, want: "가나다", wantTruncated: true},
+		{name: "invalid utf-8 byte", input: "a\xffbc", maxRunes: 3, want: "a\xffb", wantTruncated: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, truncated := truncateRunes(tt.input, tt.maxRunes)
+			if got != tt.want || truncated != tt.wantTruncated {
+				t.Fatalf("truncateRunes(%q, %d) = (%q, %v), want (%q, %v)", tt.input, tt.maxRunes, got, truncated, tt.want, tt.wantTruncated)
+			}
+		})
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -353,10 +352,7 @@ func TestCustomStressDoesNotCount(t *testing.T) {
 }
 
 func TestProblemStatsEventsAreLoggedWithoutSQLite(t *testing.T) {
-	var output bytes.Buffer
-	original := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
-	t.Cleanup(func() { slog.SetDefault(original) })
+	output := captureJSONLogs(t)
 
 	service := stressService{client: okStresserClient{}}
 	_, _, _, ok := service.runProblem(
