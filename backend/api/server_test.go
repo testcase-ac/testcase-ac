@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1111,6 +1112,100 @@ func TestTruncateRunes(t *testing.T) {
 			got, truncated := truncateRunes(tt.input, tt.maxRunes)
 			if got != tt.want || truncated != tt.wantTruncated {
 				t.Fatalf("truncateRunes(%q, %d) = (%q, %v), want (%q, %v)", tt.input, tt.maxRunes, got, truncated, tt.want, tt.wantTruncated)
+			}
+		})
+	}
+}
+
+func TestListProblemsSearchHandlesSpacingPunctuationAndTokens(t *testing.T) {
+	app := newTestApp(
+		Settings{RateLimitMax: 200, RateLimitWindowS: 60},
+		map[[2]string]Problem{
+			{"boj", "1000"}:          {ProblemType: "boj", ExternalID: "1000", Title: "A+B", Runnable: true},
+			{"boj", "10000"}:         {ProblemType: "boj", ExternalID: "10000", Title: "원 영역", Runnable: false},
+			{"boj", "21000"}:         {ProblemType: "boj", ExternalID: "21000", Title: "Table", Runnable: true},
+			{"boj", "31073"}:         {ProblemType: "boj", ExternalID: "31073", Title: "Dyslexia", Runnable: true},
+			{"boj", "10950"}:         {ProblemType: "boj", ExternalID: "10950", Title: "A+B - 3", Runnable: true},
+			{"boj", "15740"}:         {ProblemType: "boj", ExternalID: "15740", Title: "A+B - 9", Runnable: true},
+			{"boj", "16428"}:         {ProblemType: "boj", ExternalID: "16428", Title: "A/B - 3", Runnable: true},
+			{"boj", "2164"}:          {ProblemType: "boj", ExternalID: "2164", Title: "카드2", Runnable: true},
+			{"boj", "2438"}:          {ProblemType: "boj", ExternalID: "2438", Title: "별 찍기 - 1", Runnable: true},
+			{"boj", "2448"}:          {ProblemType: "boj", ExternalID: "2448", Title: "별 찍기 - 11", Runnable: false},
+			{"boj", "10993"}:         {ProblemType: "boj", ExternalID: "10993", Title: "별 찍기 - 18", Runnable: true},
+			{"boj", "10930"}:         {ProblemType: "boj", ExternalID: "10930", Title: "SHA-256", Runnable: true},
+			{"boj", "14445"}:         {ProblemType: "boj", ExternalID: "14445", Title: "케이크(?) 자르기", Runnable: true},
+			{"boj", "17179"}:         {ProblemType: "boj", ExternalID: "17179", Title: "케이크 자르기", Runnable: true},
+			{"boj", "23881"}:         {ProblemType: "boj", ExternalID: "23881", Title: "알고리즘 수업 - 선택 정렬 1", Runnable: true},
+			{"boj", "26084"}:         {ProblemType: "boj", ExternalID: "26084", Title: "DPS", Runnable: true},
+			{"boj", "26085"}:         {ProblemType: "boj", ExternalID: "26085", Title: "Silver Lilypad Pond", Runnable: true},
+			{"koi", "2019/1/high/2"}: {ProblemType: "koi", ExternalID: "2019/1/high/2", Title: "회문", Runnable: true},
+			{"koi", "2019/2/high/2"}: {ProblemType: "koi", ExternalID: "2019/2/high/2", Title: "양팔 저울", Runnable: true},
+			{"koi", "2019/2/high/4"}: {ProblemType: "koi", ExternalID: "2019/2/high/4", Title: "A-B", Runnable: true},
+		},
+		okStresserClient{},
+	)
+
+	tests := []struct {
+		name        string
+		query       string
+		problemType string
+		wantIDs     []string
+	}{
+		{name: "spacing omitted in hangul", query: "별찍", wantIDs: []string{"boj/2438", "boj/2448", "boj/10993"}},
+		{name: "extra hangul spaces", query: "별 찍 기", wantIDs: []string{"boj/2438", "boj/2448", "boj/10993"}},
+		{name: "title without dash punctuation", query: "별찍기 11", wantIDs: []string{"boj/2448"}},
+		{name: "hyphenated english without hyphen", query: "sha256", wantIDs: []string{"boj/10930"}},
+		{name: "unpunctuated title does not shadow punctuated sibling", query: "케이크 자르기", wantIDs: []string{"boj/14445", "boj/17179"}},
+		{name: "stray trailing backslash on id", query: `2164\`, wantIDs: []string{"boj/2164"}},
+		{name: "stray space-separated trailing punctuation", query: `2164 \`, wantIDs: []string{"boj/2164"}},
+		{name: "stray trailing backslash on multi-token single digit", query: `별 찍기 - 1\`, wantIDs: []string{"boj/2438", "boj/2448", "boj/10993"}},
+		{name: "stray backslash preserves internal operator", query: `a+b\`, wantIDs: []string{"boj/1000", "boj/10950", "boj/15740"}},
+		{name: "space between problem type and id", query: "boj   1000", wantIDs: []string{"boj/1000", "boj/10000"}},
+		{name: "spaced koi path preserves segment order and multiplicity", query: "koi 2019 2 high 2", wantIDs: []string{"koi/2019/2/high/2"}},
+		{name: "missing repeated koi segment does not reuse segment", query: "koi 2019 1 1", wantIDs: []string{}},
+		{name: "mixed koi type and slash path matches", query: "koi 2019/2/high/4", wantIDs: []string{"koi/2019/2/high/4"}},
+		{name: "preserves plus operator with multi-token title filter", query: "a+b 9", wantIDs: []string{"boj/15740"}},
+		{name: "multi-token title query skipping middle word", query: "알고리즘 선택 정렬", wantIDs: []string{"boj/23881"}},
+		{name: "multi-token koi path query skipping round", query: "koi 2019 high 4", wantIDs: []string{"koi/2019/2/high/4"}},
+		{name: "multi-token cross-field query uses titleAlnum", query: "boj sha256", wantIDs: []string{"boj/10930"}},
+		{name: "full path id works in non-leading position", query: "a+b boj/1000", wantIDs: []string{"boj/1000"}},
+		{name: "short ascii query does not glue across word boundaries", query: "dp", wantIDs: []string{"boj/26084"}},
+		{name: "single-letter ascii tokens require whole words in multi-token fallback", query: "x y", wantIDs: []string{}},
+		{name: "missing prefixed boj id does not match unrelated id", query: "boj/1073", wantIDs: []string{}},
+		{name: "missing operator query under filter does not degrade to ab", query: "a+b", problemType: "koi", wantIDs: []string{}},
+		{name: "spaced operator is not dropped during fallback", query: "a + b", problemType: "koi", wantIDs: []string{}},
+		{name: "spaced operator preserves operator identity and order", query: "a - b 3", wantIDs: []string{}},
+		{name: "spaced slash operator preserves operand order", query: "b / a 3", wantIDs: []string{}},
+		{name: "single-letter symbol query does not degrade to single letter", query: "a#", wantIDs: []string{}},
+		{name: "space-separated symbol does not degrade to single letter", query: "a #", wantIDs: []string{}},
+		{name: "hyphenated digits do not glue into another number", query: "1-1", wantIDs: []string{}},
+		{name: "numeric title qualifier does not match arbitrary id digits", query: "별찍기 99", wantIDs: []string{}},
+		{name: "does not match across id and title boundary", query: "1000ab", wantIDs: []string{}},
+		{name: "punctuation-only query returns empty", query: "///", wantIDs: []string{}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			params := url.Values{"q": {tt.query}}
+			if tt.problemType != "" {
+				params.Set("problemType", tt.problemType)
+			}
+			req := httptest.NewRequest(http.MethodGet, "/api/problems?"+params.Encode(), nil)
+			rec := httptest.NewRecorder()
+			app.Handler().ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+			}
+			var got ProblemList
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("json.Unmarshal() error = %v", err)
+			}
+			gotIDs := make([]string, 0, len(got.Problems))
+			for _, p := range got.Problems {
+				gotIDs = append(gotIDs, p.ProblemType+"/"+p.ExternalID)
+			}
+			if got.Total != len(tt.wantIDs) || !slices.Equal(gotIDs, tt.wantIDs) {
+				t.Fatalf("query %q -> total=%d ids=%v, want %v", tt.query, got.Total, gotIDs, tt.wantIDs)
 			}
 		})
 	}

@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -112,28 +113,14 @@ func (a *App) handleListProblems(w http.ResponseWriter, r *http.Request) {
 			start = parsed
 		}
 	}
-	page := make([]ProblemSummary, 0, min(limit, len(a.problems)))
+	knownProblemType := problemTypeFilter == "" || slices.ContainsFunc(a.problemTypes, func(t ProblemTypeSummary) bool {
+		return t.ProblemType == problemTypeFilter
+	})
+	page := []ProblemSummary{}
 	total := 0
 	runnableTotal := 0
-	knownProblemType := problemTypeFilter == ""
-	for i := range a.problems {
-		entry := &a.problems[i]
-		if problemTypeFilter != "" {
-			if entry.summary.ProblemType != problemTypeFilter {
-				continue
-			}
-			knownProblemType = true
-		}
-		if query != "" && !strings.Contains(entry.haystack, query) {
-			continue
-		}
-		if total >= start && len(page) < limit {
-			page = append(page, entry.summary)
-		}
-		total++
-		if entry.summary.Runnable {
-			runnableTotal++
-		}
+	if knownProblemType {
+		page, total, runnableTotal = searchProblems(a.problems, problemTypeFilter, query, start, limit)
 	}
 
 	var nextCursor *string
