@@ -2,11 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
 	"math/rand"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -132,7 +133,7 @@ func (s stresser) operationStress(event contracts.StressEvent, progress func(con
 		return contracts.StressResult{}, err
 	}
 
-	wrongCases, executionFailedCases, correctCases, err := s.runStressLoop(
+	collected, err := s.runStressLoop(
 		stressCtx,
 		normalized.Iterations,
 		startTime,
@@ -148,7 +149,7 @@ func (s stresser) operationStress(event contracts.StressEvent, progress func(con
 		return contracts.StressResult{}, err
 	}
 
-	response := buildStressResponse(wrongCases, executionFailedCases, correctCases, checkerProgram != nil)
+	response := buildStressResponse(collected)
 	response.RequestID = normalized.RequestID
 	return response, nil
 }
@@ -267,7 +268,7 @@ func (s stresser) runStressLoop(
 	checkerCode *compiledProgram,
 	caseProviders []compiledCaseProvider,
 	progress func(contracts.StressProgress),
-) ([]stressIteration, []stressIteration, []stressIteration, error) {
+) (*stressAccumulator, error) {
 	oneShotQueue := []compiledCaseProvider{}
 	generators := []compiledCaseProvider{}
 	for _, provider := range caseProviders {
@@ -283,10 +284,9 @@ func (s stresser) runStressLoop(
 	}
 
 	random := s.newRandom()
-	wrongCases := []stressIteration{}
-	executionFailedCases := []stressIteration{}
-	correctCases := []stressIteration{}
-	generatorExecutionErrors := []error{}
+	collected := newStressAccumulator(checkerCode != nil)
+	generatorExecutionErrorCount := 0
+	var lastGeneratorExecutionError error
 	wallTimeLimit := time.Duration(totalRuntimeLimitSeconds) * time.Second
 	progress(contracts.StressProgress{Stage: contracts.StressProgressStageRunning, CompletedIterations: new(0)})
 
@@ -295,12 +295,12 @@ func (s stresser) runStressLoop(
 			slog.Info("stress_loop_exit", "reason", "wall_time_limit", "iteration", iteration, "max_wall_time_seconds", totalRuntimeLimitSeconds)
 			break
 		}
-		if iteration > 0 && iteration%10 == 0 && len(correctCases) < iteration/10 {
-			slog.Info("stress_loop_exit", "reason", "correct_rate_too_low", "iteration", iteration, "correct_cases", len(correctCases))
+		if iteration > 0 && iteration%10 == 0 && len(collected.correctCases) < iteration/10 {
+			slog.Info("stress_loop_exit", "reason", "correct_rate_too_low", "iteration", iteration, "correct_cases", len(collected.correctCases))
 			break
 		}
-		if len(generatorExecutionErrors) >= maxGeneratorExecutionErrors {
-			return nil, nil, nil, generatorExecutionErrors[len(generatorExecutionErrors)-1]
+		if generatorExecutionErrorCount >= maxGeneratorExecutionErrors {
+			return nil, lastGeneratorExecutionError
 		}
 
 		selectedGeneratorIndex := -1
@@ -324,28 +324,23 @@ func (s stresser) runStressLoop(
 			}
 			if responseErr, ok := err.(*ResponseError); ok && responseErr.errorType == contracts.ErrorTypeGeneratorExecutionFailed {
 				slog.Warn("generator_execution_failed", "iteration", iteration, "error_type", responseErr.errorType)
-				generatorExecutionErrors = append(generatorExecutionErrors, err)
+				generatorExecutionErrorCount++
+				lastGeneratorExecutionError = err
 				if selectedGeneratorIndex >= 0 {
 					generatorWeights[selectedGeneratorIndex] *= 0.1
 				}
 				progress(contracts.StressProgress{Stage: contracts.StressProgressStageRunning, CompletedIterations: new(iteration + 1)})
 				continue
 			}
-			return nil, nil, nil, err
+			return nil, err
 		}
 
-		switch iterationResult.TargetRun.Verdict {
-		case contracts.VerdictAccepted:
-			correctCases = append(correctCases, iterationResult)
-		case contracts.VerdictWrongAnswer:
-			wrongCases = append(wrongCases, iterationResult)
-		default:
-			executionFailedCases = append(executionFailedCases, iterationResult)
-		}
+		verdict := iterationResult.TargetRun.Verdict
+		collected.add(iterationResult)
 
 		if selectedGeneratorIndex >= 0 {
 			cur := generatorWeights[selectedGeneratorIndex]
-			if iterationResult.TargetRun.Verdict == contracts.VerdictAccepted {
+			if verdict == contracts.VerdictAccepted {
 				if 0.98*cur > 0.5 {
 					generatorWeights[selectedGeneratorIndex] = 0.98 * cur
 				} else {
@@ -362,98 +357,163 @@ func (s stresser) runStressLoop(
 		progress(contracts.StressProgress{Stage: contracts.StressProgressStageRunning, CompletedIterations: new(iteration + 1)})
 	}
 
-	return wrongCases, executionFailedCases, correctCases, nil
+	return collected, nil
 }
 
-func buildStressResponse(wrongCases, executionFailedCases, correctCases []stressIteration, useChecker bool) contracts.StressResult {
-	totalCases := len(wrongCases) + len(executionFailedCases) + len(correctCases)
-	wrongCount := len(wrongCases)
-	failedCount := len(executionFailedCases)
-	correctCount := len(correctCases)
+type caseSortKey struct {
+	score     int
+	firstLine []int
+	order     int
+}
 
-	wrongSamples := dedupAndSort(wrongCases)
-	if len(wrongSamples) > caseLimitInResponse {
-		wrongSamples = wrongSamples[:caseLimitInResponse]
+func (k caseSortKey) less(other caseSortKey) bool {
+	if k.score != other.score {
+		return k.score < other.score
 	}
-	failedSamples := dedupAndSort(executionFailedCases)
-	if len(failedSamples) > caseLimitInResponse {
-		failedSamples = failedSamples[:caseLimitInResponse]
+	if cmp := slices.Compare(k.firstLine, other.firstLine); cmp != 0 {
+		return cmp < 0
+	}
+	return k.order < other.order
+}
+
+func caseScore(item stressIteration) int {
+	return len(item.Testcase) + strings.Count(item.TargetRun.TargetOutput, "\n") + strings.Count(item.CorrectOutput, "\n")
+}
+
+type rankedCase[T any] struct {
+	key   caseSortKey
+	value T
+}
+
+type topCaseCollector[T any] struct {
+	limit   int
+	count   int
+	seen    map[[sha256.Size]byte]struct{}
+	entries []rankedCase[T]
+}
+
+func newTopCaseCollector[T any](limit int) *topCaseCollector[T] {
+	return &topCaseCollector[T]{
+		limit:   limit,
+		seen:    make(map[[sha256.Size]byte]struct{}),
+		entries: make([]rankedCase[T], 0, limit),
+	}
+}
+
+func (c *topCaseCollector[T]) add(item stressIteration, build func(stressIteration) T) {
+	c.count++
+	hash := sha256.Sum256([]byte(item.Testcase))
+	if _, exists := c.seen[hash]; exists {
+		return
+	}
+	c.seen[hash] = struct{}{}
+
+	score := caseScore(item)
+	if len(c.entries) == c.limit && score > c.entries[len(c.entries)-1].key.score {
+		return
+	}
+	key := caseSortKey{
+		score:     score,
+		firstLine: intInFirstLine(firstNRunes(item.Testcase, 100)),
+		order:     len(c.seen),
+	}
+	if len(c.entries) == c.limit && !key.less(c.entries[len(c.entries)-1].key) {
+		return
 	}
 
-	result := contracts.StressResult{
+	entry := rankedCase[T]{
+		key:   key,
+		value: build(item),
+	}
+	insertAt := len(c.entries)
+	for insertAt > 0 && entry.key.less(c.entries[insertAt-1].key) {
+		insertAt--
+	}
+	if len(c.entries) < c.limit {
+		c.entries = append(c.entries, rankedCase[T]{})
+	}
+	copy(c.entries[insertAt+1:], c.entries[insertAt:])
+	c.entries[insertAt] = entry
+}
+
+func (c *topCaseCollector[T]) values() []T {
+	out := make([]T, 0, len(c.entries))
+	for _, entry := range c.entries {
+		out = append(out, entry.value)
+	}
+	return out
+}
+
+type stressAccumulator struct {
+	useChecker           bool
+	wrongCases           *topCaseCollector[contracts.Counterexample]
+	executionFailedCases *topCaseCollector[contracts.ExecutionFailedCase]
+	correctCases         []contracts.CorrectCase
+}
+
+func newStressAccumulator(useChecker bool) *stressAccumulator {
+	return &stressAccumulator{
+		useChecker:           useChecker,
+		wrongCases:           newTopCaseCollector[contracts.Counterexample](caseLimitInResponse),
+		executionFailedCases: newTopCaseCollector[contracts.ExecutionFailedCase](caseLimitInResponse),
+		correctCases:         []contracts.CorrectCase{},
+	}
+}
+
+func (a *stressAccumulator) add(item stressIteration) {
+	switch item.TargetRun.Verdict {
+	case contracts.VerdictAccepted:
+		a.correctCases = append(a.correctCases, contracts.CorrectCase{GeneratedBy: item.GeneratedBy})
+	case contracts.VerdictWrongAnswer:
+		a.wrongCases.add(item, func(it stressIteration) contracts.Counterexample {
+			return buildCounterexample(it, a.useChecker)
+		})
+	default:
+		a.executionFailedCases.add(item, buildExecutionFailedCase)
+	}
+}
+
+func buildCounterexample(item stressIteration, useChecker bool) contracts.Counterexample {
+	counterexample := contracts.Counterexample{
+		Testcase:      detachedTextWithMetadata(item.Testcase, 1000, 40),
+		GeneratedBy:   item.GeneratedBy,
+		TargetOutput:  stdoutTextWithMetadata(item.TargetRun.TargetOutput),
+		CorrectOutput: stdoutTextWithMetadata(item.CorrectOutput),
+		Verdict:       new(item.TargetRun.Verdict),
+		Stderr:        textWithMetadataPtr(item.TargetRun.Stderr),
+	}
+	if useChecker {
+		counterexample.CheckerOutput = stdoutTextWithMetadataPtr(item.TargetRun.CheckerOutput)
+	}
+	return counterexample
+}
+
+func buildExecutionFailedCase(item stressIteration) contracts.ExecutionFailedCase {
+	return contracts.ExecutionFailedCase{
+		Testcase:      detachedTextWithMetadata(item.Testcase, 1000, 40),
+		GeneratedBy:   item.GeneratedBy,
+		CorrectOutput: stdoutTextWithMetadata(item.CorrectOutput),
+		Reason:        item.TargetRun.Verdict,
+		Stderr:        textWithMetadataPtr(item.TargetRun.Stderr),
+		TimeSeconds:   item.TargetRun.Time,
+	}
+}
+
+func buildStressResponse(collected *stressAccumulator) contracts.StressResult {
+	wrongCount := collected.wrongCases.count
+	failedCount := collected.executionFailedCases.count
+	correctCount := len(collected.correctCases)
+
+	return contracts.StressResult{
 		Error:                     false,
-		WrongCases:                make([]contracts.Counterexample, 0, len(wrongSamples)),
-		ExecutionFailedCases:      make([]contracts.ExecutionFailedCase, 0, len(failedSamples)),
-		CorrectCases:              make([]contracts.CorrectCase, 0, len(correctCases)),
-		TotalCases:                totalCases,
+		WrongCases:                collected.wrongCases.values(),
+		ExecutionFailedCases:      collected.executionFailedCases.values(),
+		CorrectCases:              collected.correctCases,
+		TotalCases:                wrongCount + failedCount + correctCount,
 		WrongCasesCount:           wrongCount,
 		ExecutionFailedCasesCount: failedCount,
 		CorrectCasesCount:         correctCount,
 	}
-	for _, item := range wrongSamples {
-		counterexample := contracts.Counterexample{
-			Testcase:      textWithMetadata(item.Testcase, 1000, 40),
-			GeneratedBy:   item.GeneratedBy,
-			TargetOutput:  stdoutTextWithMetadata(item.TargetRun.TargetOutput),
-			CorrectOutput: stdoutTextWithMetadata(item.CorrectOutput),
-			Verdict:       new(item.TargetRun.Verdict),
-			Stderr:        textWithMetadataPtr(item.TargetRun.Stderr),
-		}
-		if useChecker {
-			counterexample.CheckerOutput = stdoutTextWithMetadataPtr(item.TargetRun.CheckerOutput)
-		}
-		result.WrongCases = append(result.WrongCases, counterexample)
-	}
-	for _, item := range failedSamples {
-		result.ExecutionFailedCases = append(result.ExecutionFailedCases, contracts.ExecutionFailedCase{
-			Testcase:      textWithMetadata(item.Testcase, 1000, 40),
-			GeneratedBy:   item.GeneratedBy,
-			CorrectOutput: stdoutTextWithMetadata(item.CorrectOutput),
-			Reason:        item.TargetRun.Verdict,
-			Stderr:        textWithMetadataPtr(item.TargetRun.Stderr),
-			TimeSeconds:   item.TargetRun.Time,
-		})
-	}
-	for _, item := range correctCases {
-		result.CorrectCases = append(result.CorrectCases, contracts.CorrectCase{GeneratedBy: item.GeneratedBy})
-	}
-	return result
-}
-
-func dedupAndSort(items []stressIteration) []stressIteration {
-	byTestcase := make(map[string]stressIteration, len(items))
-	order := []string{}
-	for _, item := range items {
-		key := item.Testcase
-		if _, exists := byTestcase[key]; !exists {
-			byTestcase[key] = item
-			order = append(order, key)
-		}
-	}
-	out := make([]stressIteration, 0, len(order))
-	for _, key := range order {
-		out = append(out, byTestcase[key])
-	}
-	sort.Slice(out, func(i, j int) bool {
-		a := out[i]
-		b := out[j]
-		aScore := len(a.Testcase) + strings.Count(a.TargetRun.TargetOutput, "\n") + strings.Count(a.CorrectOutput, "\n")
-		bScore := len(b.Testcase) + strings.Count(b.TargetRun.TargetOutput, "\n") + strings.Count(b.CorrectOutput, "\n")
-		if aScore != bScore {
-			return aScore < bScore
-		}
-		return compareIntSlices(intInFirstLine(firstNRunes(a.Testcase, 100)), intInFirstLine(firstNRunes(b.Testcase, 100)))
-	})
-	return out
-}
-
-func compareIntSlices(a, b []int) bool {
-	for i := 0; i < len(a) && i < len(b); i++ {
-		if a[i] != b[i] {
-			return a[i] < b[i]
-		}
-	}
-	return len(a) < len(b)
 }
 
 func weightedChoice(random *rand.Rand, weights []float64) int {
@@ -472,16 +532,22 @@ func weightedChoice(random *rand.Rand, weights []float64) int {
 	return len(weights) - 1
 }
 
+func detachedTextWithMetadata(s string, maxLength int, maxLine int) contracts.TextWithMetadata {
+	value := textWithMetadata(s, maxLength, maxLine)
+	value.Text = strings.Clone(value.Text)
+	return value
+}
+
 func textWithMetadataPtr(s string) *contracts.TextWithMetadata {
 	if s == "" {
 		return nil
 	}
-	value := textWithMetadata(s, 1000, 40)
+	value := detachedTextWithMetadata(s, 1000, 40)
 	return &value
 }
 
 func stdoutTextWithMetadata(s string) contracts.TextWithMetadata {
-	return textWithMetadata(util.CleanStdout(s, "no"), 1000, 40)
+	return detachedTextWithMetadata(util.CleanStdout(s, "no"), 1000, 40)
 }
 
 func stdoutTextWithMetadataPtr(s string) *contracts.TextWithMetadata {
@@ -489,7 +555,7 @@ func stdoutTextWithMetadataPtr(s string) *contracts.TextWithMetadata {
 	if cleaned == "" {
 		return nil
 	}
-	value := textWithMetadata(cleaned, 1000, 40)
+	value := detachedTextWithMetadata(cleaned, 1000, 40)
 	return &value
 }
 

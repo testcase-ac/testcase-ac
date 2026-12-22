@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -193,17 +194,124 @@ func TestOperationStressPreservesGeneratorStdoutBytes(t *testing.T) {
 	}
 }
 
-func TestDedupAndSortUsesExactTestcaseBytes(t *testing.T) {
-	items := []stressIteration{
-		{Testcase: "abc\n", GeneratedBy: contracts.GeneratedBy{Stage: contracts.CaseProviderText, ID: "plain"}},
-		{Testcase: "abc \n", GeneratedBy: contracts.GeneratedBy{Stage: contracts.CaseProviderText, ID: "trailing-space"}},
+func TestTopCaseCollectorUsesExactTestcaseBytes(t *testing.T) {
+	collector := newTopCaseCollector[contracts.GeneratedBy](caseLimitInResponse)
+	buildCalls := 0
+	build := func(item stressIteration) contracts.GeneratedBy {
+		buildCalls++
+		return item.GeneratedBy
 	}
 
-	got := dedupAndSort(items)
+	collector.add(stressIteration{
+		Testcase:    "abc\n",
+		GeneratedBy: contracts.GeneratedBy{Stage: contracts.CaseProviderText, ID: "plain"},
+	}, build)
+	collector.add(stressIteration{
+		Testcase:    "abc \n",
+		GeneratedBy: contracts.GeneratedBy{Stage: contracts.CaseProviderText, ID: "trailing-space"},
+	}, build)
+	collector.add(stressIteration{
+		Testcase:    "abc\n",
+		GeneratedBy: contracts.GeneratedBy{Stage: contracts.CaseProviderText, ID: "plain-dup"},
+	}, build)
 
-	if len(got) != 2 {
-		t.Fatalf("dedupAndSort() returned %d cases, want 2 exact-byte-distinct cases", len(got))
+	got := collector.values()
+	if collector.count != 3 {
+		t.Fatalf("count = %d, want 3", collector.count)
 	}
+	if buildCalls != 2 {
+		t.Fatalf("buildCalls = %d, want 2 (duplicate must not rebuild)", buildCalls)
+	}
+	want := []contracts.GeneratedBy{
+		{Stage: contracts.CaseProviderText, ID: "plain"},
+		{Stage: contracts.CaseProviderText, ID: "trailing-space"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("values() = %#v, want %#v", got, want)
+	}
+}
+
+func TestTopCaseCollectorSelectionEvictionAndTieBreaking(t *testing.T) {
+	t.Run("evicts worst by score and skips formatting rejected candidates", func(t *testing.T) {
+		collector := newTopCaseCollector[string](caseLimitInResponse)
+		var built []string
+		build := func(item stressIteration) string {
+			built = append(built, item.GeneratedBy.ID)
+			return item.GeneratedBy.ID
+		}
+
+		items := []stressIteration{
+			// score = 10 + 0 + 0 = 10
+			{Testcase: "0123456789", GeneratedBy: contracts.GeneratedBy{ID: "score-10"}},
+			// score = 2 + 5 + 2 = 9 (newlines in targetOutput + correctOutput count toward score)
+			{
+				Testcase:      "aa",
+				GeneratedBy:   contracts.GeneratedBy{ID: "score-9-newlines"},
+				CorrectOutput: "a\nb\n",
+				TargetRun:     targetRun{TargetOutput: "1\n2\n3\n4\n5\n"},
+			},
+			// score = 6 + 0 + 0 = 6
+			{Testcase: "abcdef", GeneratedBy: contracts.GeneratedBy{ID: "score-6"}},
+			// score = 12 (worse than worst kept 10 -> rejected before build)
+			{Testcase: "0123456789ab", GeneratedBy: contracts.GeneratedBy{ID: "score-12-rejected"}},
+			// score = 4 (evicts score-10)
+			{Testcase: "abcd", GeneratedBy: contracts.GeneratedBy{ID: "score-4"}},
+			// score = 1 (evicts score-9-newlines with testcase "aa")
+			{Testcase: "x", GeneratedBy: contracts.GeneratedBy{ID: "score-1"}},
+			// duplicate of evicted "aa" with empty outputs (score = 2 < worst kept 6) must still be ignored
+			{Testcase: "aa", GeneratedBy: contracts.GeneratedBy{ID: "score-9-newlines-dup"}},
+		}
+		for _, item := range items {
+			collector.add(item, build)
+		}
+
+		if collector.count != len(items) {
+			t.Fatalf("count = %d, want %d", collector.count, len(items))
+		}
+		wantValues := []string{"score-1", "score-4", "score-6"}
+		if got := collector.values(); !reflect.DeepEqual(got, wantValues) {
+			t.Fatalf("values() = %#v, want %#v", got, wantValues)
+		}
+		wantBuilt := []string{"score-10", "score-9-newlines", "score-6", "score-4", "score-1"}
+		if !reflect.DeepEqual(built, wantBuilt) {
+			t.Fatalf("built = %#v, want %#v", built, wantBuilt)
+		}
+	})
+
+	t.Run("breaks score ties by first-line ints then insertion order", func(t *testing.T) {
+		collector := newTopCaseCollector[string](caseLimitInResponse)
+		builtCount := 0
+		build := func(item stressIteration) string {
+			builtCount++
+			return item.GeneratedBy.ID
+		}
+
+		// All testcases have length 5 and 0 output newlines (score = 5).
+		items := []stressIteration{
+			{Testcase: "10 0\n", GeneratedBy: contracts.GeneratedBy{ID: "first-10-0"}},
+			{Testcase: "2 9a\n", GeneratedBy: contracts.GeneratedBy{ID: "first-2"}},
+			{Testcase: "2 1b\n", GeneratedBy: contracts.GeneratedBy{ID: "second-2"}},
+			{Testcase: "2 1c\n", GeneratedBy: contracts.GeneratedBy{ID: "third-2"}},
+			{Testcase: "2 1d\n", GeneratedBy: contracts.GeneratedBy{ID: "fourth-2-dropped"}},
+			{Testcase: "1 99\n", GeneratedBy: contracts.GeneratedBy{ID: "first-1-99"}},
+		}
+		for _, item := range items {
+			collector.add(item, build)
+		}
+
+		if collector.count != len(items) {
+			t.Fatalf("count = %d, want %d", collector.count, len(items))
+		}
+		// Order by first-line ints: [1, 99] < [2] (first-2, order 2) < [2] (second-2, order 3).
+		want := []string{"first-1-99", "first-2", "second-2"}
+		if got := collector.values(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("values() = %#v, want %#v", got, want)
+		}
+		// fourth-2-dropped tied worst kept ([2]) with higher order, so build must not run for it.
+		if builtCount != 5 {
+			t.Fatalf("builtCount = %d, want 5", builtCount)
+		}
+	})
 }
 
 func TestCompileAndGetProgramReportsTotalRuntimeLimitTimeout(t *testing.T) {
@@ -531,7 +639,8 @@ func TestOperationStressSkipsFailingGenerator(t *testing.T) {
 }
 
 func TestBuildStressResponseDedupsAndLimitsReturnedFailures(t *testing.T) {
-	wrongCases := []stressIteration{
+	collected := newStressAccumulator(false)
+	for _, item := range []stressIteration{
 		{
 			Testcase:      "9 9\n",
 			GeneratedBy:   contracts.GeneratedBy{Stage: contracts.CaseProviderGenerator, ID: "g3"},
@@ -559,8 +668,24 @@ func TestBuildStressResponseDedupsAndLimitsReturnedFailures(t *testing.T) {
 				TargetOutput: "1\n",
 			},
 		},
-	}
-	executionFailedCases := []stressIteration{
+		{
+			Testcase:      "5 5\n",
+			GeneratedBy:   contracts.GeneratedBy{Stage: contracts.CaseProviderGenerator, ID: "g6"},
+			CorrectOutput: "10\n",
+			TargetRun: targetRun{
+				Verdict:      contracts.VerdictWrongAnswer,
+				TargetOutput: "0\n",
+			},
+		},
+		{
+			Testcase:      "7 7\n",
+			GeneratedBy:   contracts.GeneratedBy{Stage: contracts.CaseProviderGenerator, ID: "g7"},
+			CorrectOutput: "14\n",
+			TargetRun: targetRun{
+				Verdict:      contracts.VerdictWrongAnswer,
+				TargetOutput: "0\n",
+			},
+		},
 		{
 			Testcase:      "2 2\n",
 			GeneratedBy:   contracts.GeneratedBy{Stage: contracts.CaseProviderGenerator, ID: "g2"},
@@ -580,20 +705,21 @@ func TestBuildStressResponseDedupsAndLimitsReturnedFailures(t *testing.T) {
 				TargetOutput: "",
 			},
 		},
-	}
-	correctCases := []stressIteration{
 		{
 			Testcase:    "4 4\n",
 			GeneratedBy: contracts.GeneratedBy{Stage: contracts.CaseProviderGenerator, ID: "g5"},
+			TargetRun:   targetRun{Verdict: contracts.VerdictAccepted},
 		},
+	} {
+		collected.add(item)
 	}
 
-	result := buildStressResponse(wrongCases, executionFailedCases, correctCases, false)
-	if result.TotalCases != 6 {
-		t.Fatalf("TotalCases = %d, want 6", result.TotalCases)
+	result := buildStressResponse(collected)
+	if result.TotalCases != 8 {
+		t.Fatalf("TotalCases = %d, want 8", result.TotalCases)
 	}
-	if result.WrongCasesCount != 3 {
-		t.Fatalf("WrongCasesCount = %d, want 3", result.WrongCasesCount)
+	if result.WrongCasesCount != 5 {
+		t.Fatalf("WrongCasesCount = %d, want 5", result.WrongCasesCount)
 	}
 	if result.ExecutionFailedCasesCount != 2 {
 		t.Fatalf("ExecutionFailedCasesCount = %d, want 2", result.ExecutionFailedCasesCount)
@@ -601,62 +727,54 @@ func TestBuildStressResponseDedupsAndLimitsReturnedFailures(t *testing.T) {
 	if result.CorrectCasesCount != 1 {
 		t.Fatalf("CorrectCasesCount = %d, want 1", result.CorrectCasesCount)
 	}
-	if len(result.WrongCases) != 2 {
-		t.Fatalf("len(WrongCases) = %d, want 2", len(result.WrongCases))
+	if len(result.WrongCases) != caseLimitInResponse {
+		t.Fatalf("len(WrongCases) = %d, want %d", len(result.WrongCases), caseLimitInResponse)
 	}
 	if len(result.ExecutionFailedCases) != 2 {
 		t.Fatalf("len(ExecutionFailedCases) = %d, want 2", len(result.ExecutionFailedCases))
 	}
 
-	gotWrongTestcases := []string{
-		result.WrongCases[0].Testcase.Text,
-		result.WrongCases[1].Testcase.Text,
-	}
-	wantWrongTestcases := []string{"1 1\n", "9 9\n"}
+	wantWrongTestcases := []string{"1 1\n", "5 5\n", "7 7\n"}
 	for i := range wantWrongTestcases {
-		if gotWrongTestcases[i] != wantWrongTestcases[i] {
-			t.Fatalf("WrongCases[%d].Testcase.Text = %q, want %q", i, gotWrongTestcases[i], wantWrongTestcases[i])
+		if got := result.WrongCases[i].Testcase.Text; got != wantWrongTestcases[i] {
+			t.Fatalf("WrongCases[%d].Testcase.Text = %q, want %q", i, got, wantWrongTestcases[i])
 		}
 	}
-
-	gotFailedTestcases := []string{
-		result.ExecutionFailedCases[0].Testcase.Text,
-		result.ExecutionFailedCases[1].Testcase.Text,
+	if got := result.WrongCases[0].GeneratedBy.ID; got != "g1" {
+		t.Fatalf("WrongCases[0].GeneratedBy.ID = %q, want %q (first occurrence)", got, "g1")
 	}
+
 	wantFailedTestcases := []string{"2 2\n", "3 3\n"}
 	for i := range wantFailedTestcases {
-		if gotFailedTestcases[i] != wantFailedTestcases[i] {
-			t.Fatalf("ExecutionFailedCases[%d].Testcase.Text = %q, want %q", i, gotFailedTestcases[i], wantFailedTestcases[i])
+		if got := result.ExecutionFailedCases[i].Testcase.Text; got != wantFailedTestcases[i] {
+			t.Fatalf("ExecutionFailedCases[%d].Testcase.Text = %q, want %q", i, got, wantFailedTestcases[i])
 		}
 	}
 }
 
 func TestBuildStressResponseCleansReturnedStdout(t *testing.T) {
-	wrongCases := []stressIteration{
-		{
-			Testcase:      "1 2 \n",
-			GeneratedBy:   contracts.GeneratedBy{Stage: contracts.CaseProviderText, ID: "tc"},
-			CorrectOutput: "3  \n\n",
-			TargetRun: targetRun{
-				Verdict:       contracts.VerdictWrongAnswer,
-				TargetOutput:  "4\t \n\n",
-				CheckerOutput: "expected 3  \n",
-			},
+	collected := newStressAccumulator(true)
+	collected.add(stressIteration{
+		Testcase:      "1 2 \n",
+		GeneratedBy:   contracts.GeneratedBy{Stage: contracts.CaseProviderText, ID: "tc"},
+		CorrectOutput: "3  \n\n",
+		TargetRun: targetRun{
+			Verdict:       contracts.VerdictWrongAnswer,
+			TargetOutput:  "4\t \n\n",
+			CheckerOutput: "expected 3  \n",
 		},
-	}
-	executionFailedCases := []stressIteration{
-		{
-			Testcase:      "2 2\n",
-			GeneratedBy:   contracts.GeneratedBy{Stage: contracts.CaseProviderText, ID: "tc-fail"},
-			CorrectOutput: "4  \n\n",
-			TargetRun: targetRun{
-				Verdict: contracts.VerdictRuntimeError,
-				Stderr:  "boom  \n\n",
-			},
+	})
+	collected.add(stressIteration{
+		Testcase:      "2 2\n",
+		GeneratedBy:   contracts.GeneratedBy{Stage: contracts.CaseProviderText, ID: "tc-fail"},
+		CorrectOutput: "4  \n\n",
+		TargetRun: targetRun{
+			Verdict: contracts.VerdictRuntimeError,
+			Stderr:  "boom  \n\n",
 		},
-	}
+	})
 
-	result := buildStressResponse(wrongCases, executionFailedCases, nil, true)
+	result := buildStressResponse(collected)
 	if got := result.WrongCases[0].Testcase.Text; got != "1 2 \n" {
 		t.Fatalf("Testcase.Text = %q, want exact input case %q", got, "1 2 \n")
 	}
@@ -677,6 +795,122 @@ func TestBuildStressResponseCleansReturnedStdout(t *testing.T) {
 	}
 	if got := result.ExecutionFailedCases[0].Stderr.Text; got != "boom  \n\n" {
 		t.Fatalf("Stderr.Text = %q, want raw stderr", got)
+	}
+}
+
+func TestRunStressLoopDoesNotRetainLargeOutputs(t *testing.T) {
+	const (
+		chunkBytes = 2 << 20 // 2 MiB per large string
+		iterations = 15      // 5 AC + 5 WA + 5 RTE => 100 MiB total across iterations
+	)
+
+	makeBlob := func(prefix string, size int) string {
+		buf := make([]byte, size)
+		copy(buf, prefix)
+		for i := len(prefix); i < len(buf); i++ {
+			buf[i] = 'a'
+		}
+		return string(buf)
+	}
+
+	iter := 0
+	s := stresser{
+		compile: func(_ context.Context, source executor.Source) executor.CompileResult {
+			return executor.CompileResult{
+				Success: true,
+				Program: &executor.CompiledProgram{Dir: source.Code, Language: source.Language},
+			}
+		},
+		run: func(_ context.Context, program executor.CompiledProgram, input string, _ []string, _ executor.Limits) executor.ExecutionResult {
+			switch program.Dir {
+			case "gen":
+				iter++
+				return accepted(makeBlob(fmt.Sprintf("%d\n", iter), chunkBytes))
+			case "correct":
+				return accepted(makeBlob("ok\n", chunkBytes))
+			case "target":
+				switch iter % 3 {
+				case 0:
+					return accepted(makeBlob("ok\n", chunkBytes))
+				case 1:
+					return accepted(makeBlob("wa\n", chunkBytes))
+				default:
+					return executor.ExecutionResult{
+						Success:    false,
+						Verdict:    contracts.VerdictRuntimeError,
+						ReturnCode: 1,
+						Stdout:     makeBlob("partial\n", chunkBytes),
+						Stderr:     makeBlob("rte\n", chunkBytes),
+					}
+				}
+			default:
+				return accepted("")
+			}
+		},
+		newRandom: func() *rand.Rand {
+			return rand.New(rand.NewSource(1))
+		},
+	}
+
+	runtime.GC()
+	runtime.GC()
+	var before runtime.MemStats
+	runtime.ReadMemStats(&before)
+
+	var inLoopHeapAlloc uint64
+	inLoopSampled := false
+	result, err := s.operationStress(contracts.StressEvent{
+		Operation:   contracts.OperationStress,
+		TargetCode:  "target",
+		CorrectCode: "correct",
+		Iterations:  iterations,
+		CaseProviders: []contracts.CaseProvider{
+			generatorProvider("gen-large", "gen"),
+		},
+	}, func(progress contracts.StressProgress) {
+		if progress.Stage == contracts.StressProgressStageRunning &&
+			progress.CompletedIterations != nil &&
+			*progress.CompletedIterations == iterations {
+			// Sample while runStressLoop still holds the live accumulator.
+			runtime.GC()
+			runtime.GC()
+			var mid runtime.MemStats
+			runtime.ReadMemStats(&mid)
+			inLoopHeapAlloc = mid.HeapAlloc
+			inLoopSampled = true
+		}
+	})
+	if err != nil {
+		t.Fatalf("operationStress() error = %v", err)
+	}
+
+	runtime.GC()
+	runtime.GC()
+	var after runtime.MemStats
+	runtime.ReadMemStats(&after)
+	runtime.KeepAlive(result)
+
+	if !inLoopSampled {
+		t.Fatal("did not sample in-loop heap allocation at final iteration")
+	}
+	if result.TotalCases != iterations || result.CorrectCasesCount != 5 || result.WrongCasesCount != 5 || result.ExecutionFailedCasesCount != 5 {
+		t.Fatalf("counts = total:%d ac:%d wa:%d failed:%d, want 15/5/5/5",
+			result.TotalCases, result.CorrectCasesCount, result.WrongCasesCount, result.ExecutionFailedCasesCount)
+	}
+	if len(result.WrongCases) != caseLimitInResponse || len(result.ExecutionFailedCases) != caseLimitInResponse {
+		t.Fatalf("samples = wa:%d failed:%d, want %d/%d", len(result.WrongCases), len(result.ExecutionFailedCases), caseLimitInResponse, caseLimitInResponse)
+	}
+
+	// Unbounded in-loop retention of all 15 iterations would keep ~100 MiB live at
+	// the final progress callback; substring pinning in the 6 kept samples would keep ~36 MiB.
+	const maxRetainedBytes = 10 << 20
+	if inLoopHeapAlloc > before.HeapAlloc+maxRetainedBytes {
+		t.Fatalf("in-loop retained heap grew by %d bytes (before=%d, inLoop=%d), want <= %d",
+			inLoopHeapAlloc-before.HeapAlloc, before.HeapAlloc, inLoopHeapAlloc, maxRetainedBytes)
+	}
+	if after.HeapAlloc > before.HeapAlloc+maxRetainedBytes {
+		t.Fatalf("post-return retained heap grew by %d bytes (before=%d, after=%d), want <= %d",
+			after.HeapAlloc-before.HeapAlloc, before.HeapAlloc, after.HeapAlloc, maxRetainedBytes)
 	}
 }
 
