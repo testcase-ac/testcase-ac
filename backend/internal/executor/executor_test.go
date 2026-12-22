@@ -8,7 +8,9 @@ import (
 	"os/exec"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/testcase-ac/testcase-ac/backend/contracts"
 	"github.com/testcase-ac/testcase-ac/backend/internal/util"
@@ -408,6 +410,152 @@ sys.stdout.write("x" * 17)
 	}
 	if !strings.Contains(runResult.Stdout, "output limit exceeded") {
 		t.Fatalf("runCode() stdout did not include output limit message")
+	}
+}
+
+func TestRunCodeAbortsImmediatelyOnStdoutOutputLimit(t *testing.T) {
+	tests := []struct {
+		name               string
+		lang               contracts.Language
+		requiredExecutable string
+		code               string
+	}{
+		{
+			name:               "shell_wrapped_python3",
+			lang:               contracts.LanguagePython3,
+			requiredExecutable: Python313Command,
+			code: `import sys
+while True:
+    sys.stdout.write("x" * 1024)
+    sys.stdout.flush()
+`,
+		},
+		{
+			name:               "run_directly_golang",
+			lang:               contracts.LanguageGolang,
+			requiredExecutable: "go",
+			code: `package main
+
+import (
+	"os"
+	"strings"
+)
+
+func main() {
+	chunk := []byte(strings.Repeat("x", 1024))
+	for {
+		_, _ = os.Stdout.Write(chunk)
+	}
+}
+`,
+		},
+	}
+
+	const stdoutLimit = 1024
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			requireCommands(t, tc.requiredExecutable)
+
+			compileResult := compileCodeCached(tc.code, tc.lang)
+			if !compileResult.Success {
+				t.Fatalf("compileCodeCached() failed: %+v", compileResult)
+			}
+
+			parentCtx, parentCancel := context.WithCancel(context.Background())
+			defer parentCancel()
+
+			start := time.Now()
+			runResult := Run(parentCtx, *compileResult.Program, "", nil, Limits{
+				TimeSeconds: 5,
+				MemoryMB:    256,
+				StdoutBytes: stdoutLimit,
+				StderrBytes: MaxRunStderrBytes,
+			})
+			elapsed := time.Since(start)
+
+			if runResult.Success {
+				t.Fatalf("Run() unexpectedly succeeded: %+v", runResult)
+			}
+			if runResult.Verdict != contracts.VerdictOutputLimit {
+				t.Fatalf("Run() verdict = %q, want %q; full result: %+v", runResult.Verdict, contracts.VerdictOutputLimit, runResult)
+			}
+			if runResult.ReturnCode != OutputLimitReturnCode {
+				t.Fatalf("Run() return code = %d, want %d", runResult.ReturnCode, OutputLimitReturnCode)
+			}
+			if !strings.Contains(runResult.Stdout, fmt.Sprintf("[output limit exceeded: stdout exceeded %d bytes]", stdoutLimit)) {
+				t.Fatalf("Run() stdout missing output limit message: %q", runResult.Stdout)
+			}
+			if elapsed >= time.Second {
+				t.Fatalf("Run() took %v, want abort well under 1s (time limit 5s)", elapsed)
+			}
+			if parentCtx.Err() != nil {
+				t.Fatalf("parent context unexpectedly canceled: %v", parentCtx.Err())
+			}
+		})
+	}
+}
+
+func TestRunCodeStderrLimitDoesNotAbortProcess(t *testing.T) {
+	requireCommands(t, Python313Command)
+
+	const stderrLimit = 16
+	pythonCode := `import sys, time
+sys.stderr.write("e" * 2048)
+sys.stderr.flush()
+time.sleep(0.05)
+sys.stdout.write("ok\n")
+`
+
+	compileResult := compileCodeCached(pythonCode, contracts.LanguagePython3)
+	if !compileResult.Success {
+		t.Fatalf("compileCodeCached() failed: %+v", compileResult)
+	}
+
+	runResult := Run(context.Background(), *compileResult.Program, "", nil, Limits{
+		TimeSeconds: 2,
+		MemoryMB:    256,
+		StdoutBytes: 1024,
+		StderrBytes: stderrLimit,
+	})
+	if !runResult.Success {
+		t.Fatalf("Run() failed despite stderr-only limit: %+v", runResult)
+	}
+	if runResult.Verdict != contracts.VerdictAccepted {
+		t.Fatalf("Run() verdict = %q, want %q", runResult.Verdict, contracts.VerdictAccepted)
+	}
+	if got := util.CleanStdout(runResult.Stdout, "no"); got != "ok" {
+		t.Fatalf("Run() stdout = %q, want %q", got, "ok")
+	}
+	if !strings.Contains(runResult.Stderr, fmt.Sprintf("[output limit exceeded: stderr exceeded %d bytes]", stderrLimit)) {
+		t.Fatalf("Run() stderr missing output limit message: %q", runResult.Stderr)
+	}
+}
+
+func TestBoundedBufferOnExceedInvokedOnceAndDrainsWrites(t *testing.T) {
+	var calls atomic.Int32
+	var buf *boundedBuffer
+	buf = newBoundedBufferWithOnExceed(4, func() {
+		calls.Add(1)
+		if !buf.Exceeded() || buf.String() != "abcd" {
+			t.Errorf("onExceed observed exceeded=%v string=%q, want true %q", buf.Exceeded(), buf.String(), "abcd")
+		}
+	})
+
+	if n, err := buf.Write([]byte("abcd")); err != nil || n != 4 {
+		t.Fatalf("Write exact limit = (%d, %v), want (4, nil)", n, err)
+	}
+	if buf.Exceeded() || calls.Load() != 0 {
+		t.Fatalf("exact limit should not exceed: exceeded=%v calls=%d", buf.Exceeded(), calls.Load())
+	}
+
+	if n, err := buf.Write([]byte("ef")); err != nil || n != 2 {
+		t.Fatalf("Write over limit = (%d, %v), want (2, nil)", n, err)
+	}
+	if n, err := buf.Write([]byte("ghij")); err != nil || n != 4 {
+		t.Fatalf("Write after exceed = (%d, %v), want (4, nil)", n, err)
+	}
+	if !buf.Exceeded() || calls.Load() != 1 || buf.String() != "abcd" {
+		t.Fatalf("after exceed: exceeded=%v calls=%d string=%q, want true 1 %q", buf.Exceeded(), calls.Load(), buf.String(), "abcd")
 	}
 }
 

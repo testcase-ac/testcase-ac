@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -13,6 +14,8 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/testcase-ac/testcase-ac/backend/contracts"
@@ -35,6 +38,9 @@ const (
 	// There seems to be no good way of enforcing low memory limit in docker + lamdba
 	// (ex. 4MB for https://www.acmicpc.net/problem/2293)
 	minNativeVirtualMemoryMB = 64
+	// Bounds waiting on stdout/stderr pipes after process exit or cancellation
+	// (if an escaped descendant keeps pipes open, exec.ErrWaitDelay maps to RTE).
+	processWaitDelay = 500 * time.Millisecond
 )
 
 var (
@@ -326,7 +332,22 @@ func Run(ctx context.Context, program CompiledProgram, inputData string, args []
 	}
 	cmd.Dir = program.Dir
 	cmd.Env = cleanChildEnv(spec.resolvedRunEnv(limits.MemoryMB))
-	stdout := newBoundedBuffer(limits.StdoutBytes)
+	// Run in its own process group so runCtx cancellation kills descendants too.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		if cmd.Process == nil || cmd.Process.Pid <= 0 {
+			return os.ErrProcessDone
+		}
+		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if errors.Is(err, syscall.ESRCH) {
+			// Fall back to direct PID kill if the child moved to another pgrp;
+			// returns os.ErrProcessDone if the process already exited.
+			return cmd.Process.Kill()
+		}
+		return err
+	}
+	cmd.WaitDelay = processWaitDelay
+	stdout := newBoundedBufferWithOnExceed(limits.StdoutBytes, cancel)
 	stderr := newBoundedBuffer(limits.StderrBytes)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
@@ -435,13 +456,23 @@ func ShortenPathsToFilenames(s string) string {
 var tmpPathRegex = regexp.MustCompile(`/tmp/.*/([A-Za-z]+\.[a-z]{1,3})`)
 
 type boundedBuffer struct {
-	buffer bytes.Buffer
-	limit  int
-	total  int
+	mu       sync.Mutex
+	buffer   bytes.Buffer
+	limit    int
+	exceeded bool
+	onExceed func()
 }
 
 func newBoundedBuffer(limit int) *boundedBuffer {
-	return &boundedBuffer{limit: limit}
+	return newBoundedBufferWithOnExceed(limit, nil)
+}
+
+func newBoundedBufferWithOnExceed(limit int, onExceed func()) *boundedBuffer {
+	return &boundedBuffer{
+		limit:    limit,
+		exceeded: limit < 0,
+		onExceed: onExceed,
+	}
 }
 
 func outputFromBuffers(stdout, stderr *boundedBuffer) processOutput {
@@ -454,25 +485,40 @@ func outputFromBuffers(stdout, stderr *boundedBuffer) processOutput {
 }
 
 func (b *boundedBuffer) Write(p []byte) (int, error) {
-	b.total += len(p)
-	if b.limit <= 0 || b.buffer.Len() >= b.limit {
-		return len(p), nil
+	var onExceed func()
+	b.mu.Lock()
+	if !b.exceeded {
+		remaining := b.limit - b.buffer.Len()
+		if len(p) > remaining {
+			if remaining > 0 {
+				_, _ = b.buffer.Write(p[:remaining])
+			}
+			b.exceeded = true
+		} else if len(p) > 0 {
+			_, _ = b.buffer.Write(p)
+		}
 	}
-	remaining := b.limit - b.buffer.Len()
-	if len(p) > remaining {
-		_, _ = b.buffer.Write(p[:remaining])
-		return len(p), nil
+	if b.exceeded && b.onExceed != nil {
+		onExceed = b.onExceed
+		b.onExceed = nil
 	}
-	_, _ = b.buffer.Write(p)
+	b.mu.Unlock()
+	if onExceed != nil {
+		onExceed()
+	}
 	return len(p), nil
 }
 
 func (b *boundedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	return b.buffer.String()
 }
 
 func (b *boundedBuffer) Exceeded() bool {
-	return b.total > b.limit
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.exceeded
 }
 
 func appendOutputLimitMessage(text, streamName string, limitBytes int) string {
