@@ -59,26 +59,22 @@ func intInFirstLine(s string) []int {
 }
 
 func truncateTestcase(testcase string, maxLength int, maxLine int) string {
-	lines := strings.Split(testcase, "\n")
-	lineTruncated := len(lines) > maxLine
-	truncatedByLines := testcase
-	if lineTruncated {
-		truncatedByLines = strings.Join(lines[:maxLine], "\n")
+	rawLineCount := strings.Count(testcase, "\n") + 1
+	totalRunes := utf8.RuneCountInString(testcase)
+	lineTruncated := rawLineCount > maxLine
+	charTruncated := totalRunes > maxLength
+	if !lineTruncated && !charTruncated {
+		return testcase
 	}
-	charTruncated := utf8.RuneCountInString(truncatedByLines) > maxLength
-	finalResult := truncatedByLines
-	if charTruncated {
-		finalResult = firstNRunes(truncatedByLines, maxLength)
+
+	_, _, cutByte := findTruncationPoint(testcase, lineTruncated, maxLine, charTruncated, maxLength)
+	testcaseLen := totalRunes
+	lineLen := rawLineCount
+	if strings.HasSuffix(testcase, "\n") {
+		testcaseLen--
+		lineLen--
 	}
-	if lineTruncated || charTruncated {
-		testcaseLen := utf8.RuneCountInString(strings.TrimSuffix(testcase, "\n"))
-		lineLen := len(lines)
-		if strings.HasSuffix(testcase, "\n") && lineLen > 0 {
-			lineLen--
-		}
-		return fmt.Sprintf("%s(...truncated, total %d characters, %d lines)", finalResult, testcaseLen, lineLen)
-	}
-	return testcase
+	return fmt.Sprintf("%s(...truncated, total %d characters, %d lines)", testcase[:cutByte], testcaseLen, lineLen)
 }
 
 func textWithMetadata(s string, maxLength int, maxLine int) contracts.TextWithMetadata {
@@ -89,24 +85,16 @@ func textWithMetadata(s string, maxLength int, maxLine int) contracts.TextWithMe
 		LineCount:      totalLines,
 	}
 
-	lines := strings.Split(s, "\n")
-	lineCut := -1
-	if totalLines > maxLine {
-		lineCut = utf8.RuneCountInString(strings.Join(lines[:maxLine], "\n"))
+	needLineCut := maxLine >= 0 && totalLines > maxLine
+	needCharCut := maxLength >= 0 && totalLength > maxLength
+	if !needLineCut && !needCharCut {
+		return contracts.TextWithMetadata{Text: strings.Clone(s), Metadata: metadata}
 	}
 
-	charCut := -1
-	if totalLength > maxLength {
-		charCut = maxLength
-	}
-	if lineCut < 0 && charCut < 0 {
-		return contracts.TextWithMetadata{Text: s, Metadata: metadata}
-	}
-
-	truncatedAt := minPositive(lineCut, charCut)
+	byLine, truncatedAt, cutByte := findTruncationPoint(s, needLineCut, maxLine, needCharCut, maxLength)
 	truncatedBy := contracts.TruncationKindCharacter
 	truncatedAtLine := (*int)(nil)
-	if lineCut >= 0 && lineCut <= truncatedAt {
+	if byLine {
 		truncatedBy = contracts.TruncationKindLine
 		truncatedAtLine = new(maxLine)
 	}
@@ -116,7 +104,7 @@ func textWithMetadata(s string, maxLength int, maxLine int) contracts.TextWithMe
 	metadata.TruncatedAtLine = truncatedAtLine
 
 	return contracts.TextWithMetadata{
-		Text:     firstNRunes(s, truncatedAt),
+		Text:     strings.Clone(s[:cutByte]),
 		Metadata: metadata,
 	}
 }
@@ -125,11 +113,39 @@ func countOutputLines(s string) int {
 	if s == "" {
 		return 0
 	}
-	lineCount := len(strings.Split(s, "\n"))
-	if strings.HasSuffix(s, "\n") {
-		lineCount--
+	lineCount := strings.Count(s, "\n")
+	if !strings.HasSuffix(s, "\n") {
+		lineCount++
 	}
 	return lineCount
+}
+
+// findTruncationPoint scans s once to locate the earliest cut required by line
+// or character limits. Callers must only set needLineCut when s contains at
+// least maxLine newlines (or maxLine <= 0) and needCharCut when s has more than
+// maxLength runes. On ties (lineCut == charCut), line truncation wins.
+func findTruncationPoint(s string, needLineCut bool, maxLine int, needCharCut bool, maxLength int) (byLine bool, runeOffset int, byteOffset int) {
+	if needLineCut && maxLine <= 0 {
+		return true, 0, 0
+	}
+	if needCharCut && maxLength < 0 {
+		return false, 0, 0
+	}
+	newlines := 0
+	runeIdx := 0
+	for i, r := range s {
+		if r == '\n' {
+			newlines++
+			if needLineCut && newlines == maxLine {
+				return true, runeIdx, i
+			}
+		}
+		if needCharCut && runeIdx == maxLength {
+			return false, runeIdx, i
+		}
+		runeIdx++
+	}
+	return false, runeIdx, len(s)
 }
 
 func checkAndCleanTmp() error {
@@ -185,19 +201,6 @@ func mustJSON(value any) string {
 		return "{}"
 	}
 	return string(data)
-}
-
-func minPositive(values ...int) int {
-	best := -1
-	for _, value := range values {
-		if value < 0 {
-			continue
-		}
-		if best < 0 || value < best {
-			best = value
-		}
-	}
-	return best
 }
 
 func firstNRunes(s string, n int) string {

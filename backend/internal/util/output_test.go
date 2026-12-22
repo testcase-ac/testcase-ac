@@ -1,6 +1,10 @@
 package util
 
-import "testing"
+import (
+	"runtime"
+	"strings"
+	"testing"
+)
 
 func TestCleanStdout(t *testing.T) {
 	t.Run("basic trailing newline modes", func(t *testing.T) {
@@ -107,6 +111,54 @@ func TestCleanStdout(t *testing.T) {
 				trailingNewline: "always",
 				want:            "  hello\n  world\n",
 			},
+			{
+				name:            "whitespace only default",
+				input:           " \t\r\n\n ",
+				trailingNewline: "no",
+				want:            "",
+			},
+			{
+				name:            "whitespace only always",
+				input:           " \t\r\n\n ",
+				trailingNewline: "always",
+				want:            "\n",
+			},
+			{
+				name:            "trim tabs and carriage returns per line",
+				input:           "a \t\r\nb\t \r\n",
+				trailingNewline: "no",
+				want:            "a\nb",
+			},
+			{
+				name:            "whitespace-only internal line",
+				input:           "a\n  \t\r\nb\n",
+				trailingNewline: "no",
+				want:            "a\n\nb",
+			},
+			{
+				name:            "leading empty and whitespace lines",
+				input:           "  \n\nhello",
+				trailingNewline: "no",
+				want:            "\n\nhello",
+			},
+			{
+				name:            "multi-byte UTF-8 with trailing whitespace",
+				input:           "한글 \t\n세계\r\n",
+				trailingNewline: "no",
+				want:            "한글\n세계",
+			},
+			{
+				name:            "non-ASCII space preserved",
+				input:           "a\u00a0\nb",
+				trailingNewline: "no",
+				want:            "a\u00a0\nb",
+			},
+			{
+				name:            "trailing space before newline always",
+				input:           "hello \n",
+				trailingNewline: "always",
+				want:            "hello\n",
+			},
 		}
 
 		for _, tt := range tests {
@@ -118,6 +170,56 @@ func TestCleanStdout(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestCleanStdoutAvoidsSplitAllocations(t *testing.T) {
+	cleanInput := strings.Repeat("1\n", 50_000)
+	if allocs := testing.AllocsPerRun(5, func() {
+		got := CleanStdout(cleanInput, "no")
+		if len(got) != len(cleanInput)-1 {
+			t.Fatalf("len = %d, want %d", len(got), len(cleanInput)-1)
+		}
+	}); allocs != 0 {
+		t.Fatalf("CleanStdout(clean, no) allocs = %v, want 0", allocs)
+	}
+
+	if allocs := testing.AllocsPerRun(5, func() {
+		got := CleanStdout(cleanInput, "always")
+		if len(got) != len(cleanInput) {
+			t.Fatalf("len = %d, want %d", len(got), len(cleanInput))
+		}
+	}); allocs != 0 {
+		t.Fatalf("CleanStdout(clean, always) allocs = %v, want 0", allocs)
+	}
+
+	// Dirty input: strings.Split on 50,000 lines allocates ~800 KB for the slice
+	// alone; CleanStdout should allocate only the ~100 KB cleaned output.
+	dirtyInput := strings.Repeat("1 \n", 50_000)
+	const wantDirtyLen = 100_000 - 1
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	got := CleanStdout(dirtyInput, "no")
+	runtime.ReadMemStats(&after)
+	if len(got) != wantDirtyLen {
+		t.Fatalf("len = %d, want %d", len(got), wantDirtyLen)
+	}
+	if delta := after.TotalAlloc - before.TotalAlloc; delta > wantDirtyLen+(64<<10) {
+		t.Fatalf("CleanStdout(dirty, no) allocated %d bytes (> %d)", delta, wantDirtyLen+(64<<10))
+	}
+
+	// Adversarial padding on a line must not over-allocate to len(trimmed).
+	paddedInput := "a" + strings.Repeat(" ", 200_000) + "\nb"
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	got = CleanStdout(paddedInput, "no")
+	runtime.ReadMemStats(&after)
+	if got != "a\nb" {
+		t.Fatalf("CleanStdout(padded, no) = %q, want %q", got, "a\nb")
+	}
+	if delta := after.TotalAlloc - before.TotalAlloc; delta > 64<<10 {
+		t.Fatalf("CleanStdout(padded, no) allocated %d bytes (> %d)", delta, 64<<10)
+	}
 }
 
 func TestCompareOutput(t *testing.T) {
