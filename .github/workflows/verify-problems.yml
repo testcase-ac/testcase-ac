@@ -38,10 +38,12 @@ jobs:
             > changed-problems.json
           echo "Affected problem directories:"
           jq -r '.affectedProblemDirs[] | "  \(.)"' changed-problems.json
+          echo "Unsupported registry files:"
+          jq -r '.unsupportedRegistryPaths[] | "  \(.)"' changed-problems.json
           echo "Unowned testcase paths:"
           jq -r '.unownedTestcasePaths[] | "  \(.)"' changed-problems.json
           if [ "$(jq '.unownedTestcasePaths | length' changed-problems.json)" -ne 0 ]; then
-            echo "Every changed testcase path must belong directly to a supported problem directory." >&2
+            echo "Every changed testcase path must belong to a supported problem directory, an unsupported.yaml registry, or top-level testcase documentation." >&2
             exit 1
           fi
 

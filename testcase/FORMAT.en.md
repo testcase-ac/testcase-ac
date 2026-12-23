@@ -75,6 +75,12 @@ segments:
   order is also used as the frontend sort order. Without this, numeric-looking
   values sort numerically and other values sort lexicographically.
 
+### `unsupported.yaml` (optional at problem-type directory)
+
+`testcase/<problemType>/unsupported.yaml` lists out-of-scope problem IDs that
+should not be added to the repository. See [UNSUPPORTED.md](UNSUPPORTED.md) for
+the schema, reason categories, and verifier enforcement rules.
+
 ### `description.md` (optional)
 
 Problem statement in Markdown. Omit this when you do not hold the copyright

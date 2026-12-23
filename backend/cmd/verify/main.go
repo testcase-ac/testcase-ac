@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -52,10 +53,59 @@ func verifyOptions(validateInputs bool) verify.VerifyOptions {
 }
 
 func verifyProblem(problemPath string, options verify.VerifyOptions) verify.VerifyReport {
-	problem, err := loader.LoadProblem(problemPath, loader.Options{AllowUnknownFiles: true})
+	testcaseRoot, problemType, externalID, hasIdentity := loader.ResolveProblemIdentity(problemPath)
+	cleaned := filepath.Clean(problemPath)
+	typePath := filepath.Dir(cleaned)
+	if hasIdentity {
+		typePath = filepath.Join(testcaseRoot, problemType)
+	} else {
+		problemType = filepath.Base(typePath)
+		externalID = filepath.Base(cleaned)
+	}
+
+	registry, err := loader.LoadUnsupportedProblems(typePath)
 	if err != nil {
 		report := verify.VerifyReport{
 			ProblemPath: problemPath,
+			ProblemType: problemType,
+			ExternalID:  externalID,
+		}
+		report.AddFinding(verify.SeverityError, verify.StageStatic, "", nil, fmt.Sprintf("load unsupported problems: %v", err), "", "")
+		return report
+	}
+	if unsupportedReasons := registry.Reasons(externalID); len(unsupportedReasons) > 0 {
+		reasons := make([]string, 0, len(unsupportedReasons))
+		for _, reason := range unsupportedReasons {
+			reasons = append(reasons, string(reason))
+		}
+		report := verify.VerifyReport{
+			ProblemPath: problemPath,
+			ProblemType: problemType,
+			ExternalID:  externalID,
+		}
+		report.AddFinding(
+			verify.SeverityError,
+			verify.StageStatic,
+			"",
+			nil,
+			fmt.Sprintf("problem %s/%s is listed as unsupported (%s)", problemType, externalID, strings.Join(reasons, ", ")),
+			"",
+			"",
+		)
+		return report
+	}
+
+	loadOptions := loader.Options{AllowUnknownFiles: true}
+	if hasIdentity {
+		loadOptions.ProblemType = problemType
+		loadOptions.ExternalID = externalID
+	}
+	problem, err := loader.LoadProblem(problemPath, loadOptions)
+	if err != nil {
+		report := verify.VerifyReport{
+			ProblemPath: problemPath,
+			ProblemType: problemType,
+			ExternalID:  externalID,
 		}
 		report.AddFinding(verify.SeverityError, verify.StageStatic, "", nil, fmt.Sprintf("load problem: %v", err), "", "")
 		return report

@@ -20,8 +20,9 @@ import (
 )
 
 type commandResult struct {
-	AffectedProblemDirs  []string `json:"affectedProblemDirs"`
-	UnownedTestcasePaths []string `json:"unownedTestcasePaths"`
+	AffectedProblemDirs      []string `json:"affectedProblemDirs"`
+	UnsupportedRegistryPaths []string `json:"unsupportedRegistryPaths"`
+	UnownedTestcasePaths     []string `json:"unownedTestcasePaths"`
 }
 
 func main() {
@@ -53,11 +54,37 @@ func run(args []string, output io.Writer) error {
 	if err != nil {
 		return err
 	}
-	result, err := selectProblems(changed, logicalToPhysical, func(filePath string) (string, error) {
-		return problemDirForPath(*repoRoot, filePath)
-	})
+	unsupportedCache := map[string]*loader.UnsupportedProblems{}
+	loadUnsupported := func(problemType string) (*loader.UnsupportedProblems, error) {
+		if registry, ok := unsupportedCache[problemType]; ok {
+			return registry, nil
+		}
+		registry, err := loader.LoadUnsupportedProblems(filepath.Join(*repoRoot, "testcase", problemType))
+		if err != nil {
+			return nil, fmt.Errorf("validate testcase/%s/unsupported.yaml: %w", problemType, err)
+		}
+		unsupportedCache[problemType] = registry
+		return registry, nil
+	}
+
+	result, err := selectProblems(
+		changed,
+		logicalToPhysical,
+		func(filePath string) (string, error) {
+			return problemDirForPath(*repoRoot, filePath)
+		},
+		func(filePath string) (bool, error) {
+			return isDeletedUnsupportedProblemPath(*repoRoot, filePath, loadUnsupported)
+		},
+	)
 	if err != nil {
 		return err
+	}
+	for _, registryPath := range result.UnsupportedRegistryPaths {
+		problemType := strings.Split(registryPath, "/")[1]
+		if _, err := loadUnsupported(problemType); err != nil {
+			return err
+		}
 	}
 	if err := json.NewEncoder(output).Encode(result); err != nil {
 		return fmt.Errorf("encode result: %w", err)
@@ -86,20 +113,38 @@ func gitChangedPaths(repoRoot, base string) ([]string, error) {
 }
 
 // selectProblems combines repository-relative changed paths with the current
-// testcase-relative target index and returns sorted affected and unowned paths.
-// It expects findProblemDirForPath to return "" when a path has no current
-// owning problem.
+// testcase-relative target index and returns sorted affected, unsupported
+// registry, and unowned paths. It expects findProblemDirForPath to return ""
+// when a path has no current owning problem.
 func selectProblems(
 	changedPaths []string,
 	logicalToPhysical map[string]string,
 	findProblemDirForPath func(string) (string, error),
+	isDeletedUnsupported func(string) (bool, error),
 ) (commandResult, error) {
 	affected := map[string]bool{}
+	unsupportedRegistries := map[string]bool{}
 	unowned := map[string]bool{}
 
 	for _, changedPath := range changedPaths {
 		if !strings.HasPrefix(changedPath, "testcase/") {
 			continue
+		}
+		if isUnsupportedRegistryPath(changedPath) {
+			unsupportedRegistries[changedPath] = true
+			continue
+		}
+		if isTestcaseDocPath(changedPath) {
+			continue
+		}
+		if isDeletedUnsupported != nil {
+			allowed, err := isDeletedUnsupported(changedPath)
+			if err != nil {
+				return commandResult{}, err
+			}
+			if allowed {
+				continue
+			}
 		}
 		problemDir, err := findProblemDirForPath(changedPath)
 		if err != nil {
@@ -131,9 +176,56 @@ func selectProblems(
 	}
 
 	return commandResult{
-		AffectedProblemDirs:  sortedKeys(affected),
-		UnownedTestcasePaths: sortedKeys(unowned),
+		AffectedProblemDirs:      sortedKeys(affected),
+		UnsupportedRegistryPaths: sortedKeys(unsupportedRegistries),
+		UnownedTestcasePaths:     sortedKeys(unowned),
 	}, nil
+}
+
+func isUnsupportedRegistryPath(repoPath string) bool {
+	parts := strings.Split(repoPath, "/")
+	return len(parts) == 3 && parts[0] == "testcase" && parts[1] != "" && parts[2] == "unsupported.yaml"
+}
+
+func isTestcaseDocPath(repoPath string) bool {
+	switch repoPath {
+	case "testcase/FORMAT.md", "testcase/FORMAT.en.md", "testcase/UNSUPPORTED.md":
+		return true
+	default:
+		return false
+	}
+}
+
+func isDeletedUnsupportedProblemPath(
+	repoRoot string,
+	repoPath string,
+	loadUnsupported func(problemType string) (*loader.UnsupportedProblems, error),
+) (bool, error) {
+	fullPath := filepath.Join(repoRoot, filepath.FromSlash(repoPath))
+	if _, err := os.Lstat(fullPath); err == nil {
+		return false, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return false, fmt.Errorf("inspect deleted testcase path %s: %w", repoPath, err)
+	}
+
+	rel := strings.TrimPrefix(repoPath, "testcase/")
+	problemType, rest, ok := strings.Cut(rel, "/")
+	if !ok || problemType == "" || rest == "" {
+		return false, nil
+	}
+
+	registry, err := loadUnsupported(problemType)
+	if err != nil {
+		return false, err
+	}
+	if registry == nil {
+		return false, nil
+	}
+
+	if parent := path.Dir(rest); parent != "." && registry.IsUnsupported(parent) {
+		return true, nil
+	}
+	return registry.IsUnsupported(rest), nil
 }
 
 // problemDirForPath expects a slash-separated path relative to repoRoot. It

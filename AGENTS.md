@@ -11,7 +11,7 @@ The frontend sends user code to the API to find counterexamples, the API loads t
 
 ## Project Structure
 
-- `testcase/` is the source of truth for problem data. Contributors should add new problems / change existing correct code / generator / checker here.
+- `testcase/` is the source of truth for problem data. Contributors should add new problems / change existing correct code / generator / checker here. Out-of-scope problems are tracked in `testcase/<type>/unsupported.yaml` (see `testcase/UNSUPPORTED.md`); check it before adding or modifying problem material.
 - `frontend/` is a Vite + React SPA for viewing and submitting source code to find counterexamples.
 - `backend/` is a Go module containing:
   - `api/` for the HTTP API used by the frontend.

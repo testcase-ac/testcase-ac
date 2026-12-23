@@ -13,12 +13,14 @@ import (
 
 func TestSelectProblems(t *testing.T) {
 	tests := []struct {
-		name              string
-		changedPaths      []string
-		logicalToPhysical map[string]string
-		problemDirs       map[string]bool
-		wantAffected      []string
-		wantUnowned       []string
+		name                 string
+		changedPaths         []string
+		logicalToPhysical    map[string]string
+		problemDirs          map[string]bool
+		deletedUnsupported   map[string]bool
+		wantAffected         []string
+		wantUnsupportedPaths []string
+		wantUnowned          []string
 	}{
 		{
 			name:         "nested KOI problem",
@@ -57,6 +59,12 @@ func TestSelectProblems(t *testing.T) {
 			wantUnowned:  []string{"testcase/boj/1000/validator.cpp"},
 		},
 		{
+			name:                 "unsupported registry and deleted unsupported problem",
+			changedPaths:         []string{"testcase/boj/unsupported.yaml", "testcase/boj/12096/metadata.yaml", "testcase/UNSUPPORTED.md"},
+			deletedUnsupported:   map[string]bool{"testcase/boj/12096/metadata.yaml": true},
+			wantUnsupportedPaths: []string{"testcase/boj/unsupported.yaml"},
+		},
+		{
 			name:         "outside testcase",
 			changedPaths: []string{"backend/main.go"},
 		},
@@ -74,13 +82,19 @@ func TestSelectProblems(t *testing.T) {
 				}
 				return "", nil
 			}
+			isDeletedUnsupported := func(filePath string) (bool, error) {
+				return tt.deletedUnsupported[filePath], nil
+			}
 
-			got, err := selectProblems(tt.changedPaths, tt.logicalToPhysical, findProblemDirForPath)
+			got, err := selectProblems(tt.changedPaths, tt.logicalToPhysical, findProblemDirForPath, isDeletedUnsupported)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if !slices.Equal(got.AffectedProblemDirs, nonNil(tt.wantAffected)) {
 				t.Fatalf("affectedProblemDirs = %v, want %v", got.AffectedProblemDirs, tt.wantAffected)
+			}
+			if !slices.Equal(got.UnsupportedRegistryPaths, nonNil(tt.wantUnsupportedPaths)) {
+				t.Fatalf("unsupportedRegistryPaths = %v, want %v", got.UnsupportedRegistryPaths, tt.wantUnsupportedPaths)
 			}
 			if !slices.Equal(got.UnownedTestcasePaths, nonNil(tt.wantUnowned)) {
 				t.Fatalf("unownedTestcasePaths = %v, want %v", got.UnownedTestcasePaths, tt.wantUnowned)
@@ -120,6 +134,85 @@ func TestRun(t *testing.T) {
 	}
 	if got.UnownedTestcasePaths == nil || len(got.UnownedTestcasePaths) != 0 {
 		t.Fatalf("unownedTestcasePaths = %v, want []", got.UnownedTestcasePaths)
+	}
+}
+
+func TestRunAllowsRemovingProblemListedInUnsupportedRegistry(t *testing.T) {
+	repoRoot := t.TempDir()
+	runGit(t, repoRoot, "init", "-q")
+	writeFile(t, filepath.Join(repoRoot, "testcase", "boj", "12096", "metadata.yaml"), "title: \"\"\n")
+	commitAll(t, repoRoot, "base")
+	base := runGit(t, repoRoot, "rev-parse", "HEAD")
+
+	if err := os.RemoveAll(filepath.Join(repoRoot, "testcase", "boj", "12096")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(repoRoot, "testcase", "boj", "unsupported.yaml"), "schemaVersion: 1\njoke:\n  - 12096\n")
+	commitAll(t, repoRoot, "mark 12096 unsupported")
+
+	var output bytes.Buffer
+	if err := run([]string{"--repo-root", repoRoot, "--base", base}, &output); err != nil {
+		t.Fatal(err)
+	}
+	var got commandResult
+	if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.AffectedProblemDirs) != 0 {
+		t.Fatalf("affectedProblemDirs = %v, want []", got.AffectedProblemDirs)
+	}
+	if want := []string{"testcase/boj/unsupported.yaml"}; !slices.Equal(got.UnsupportedRegistryPaths, want) {
+		t.Fatalf("unsupportedRegistryPaths = %v, want %v", got.UnsupportedRegistryPaths, want)
+	}
+	if len(got.UnownedTestcasePaths) != 0 {
+		t.Fatalf("unownedTestcasePaths = %v, want []", got.UnownedTestcasePaths)
+	}
+}
+
+func TestRunAllowsStrippingProvidersFromPreservedUnsupportedProblem(t *testing.T) {
+	repoRoot := t.TempDir()
+	runGit(t, repoRoot, "init", "-q")
+	writeFile(t, filepath.Join(repoRoot, "testcase", "boj", "25672", "metadata.yaml"), "title: Even and Odd Combinations\n")
+	writeFile(t, filepath.Join(repoRoot, "testcase", "boj", "25672", "correct_main.rs"), "fn main() {}\n")
+	writeFile(t, filepath.Join(repoRoot, "testcase", "boj", "25672", "generator_sample.cpp"), "int main() {}\n")
+	commitAll(t, repoRoot, "base")
+	base := runGit(t, repoRoot, "rev-parse", "HEAD")
+
+	if err := os.Remove(filepath.Join(repoRoot, "testcase", "boj", "25672", "generator_sample.cpp")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(repoRoot, "testcase", "boj", "unsupported.yaml"), "schemaVersion: 1\ntwoStep:\n  - 25672\n")
+	commitAll(t, repoRoot, "strip generator from unsupported 25672")
+
+	var output bytes.Buffer
+	if err := run([]string{"--repo-root", repoRoot, "--base", base}, &output); err != nil {
+		t.Fatal(err)
+	}
+	var got commandResult
+	if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.AffectedProblemDirs) != 0 {
+		t.Fatalf("affectedProblemDirs = %v, want []", got.AffectedProblemDirs)
+	}
+	if len(got.UnownedTestcasePaths) != 0 {
+		t.Fatalf("unownedTestcasePaths = %v, want []", got.UnownedTestcasePaths)
+	}
+}
+
+func TestRunRejectsInvalidUnsupportedRegistry(t *testing.T) {
+	repoRoot := t.TempDir()
+	runGit(t, repoRoot, "init", "-q")
+	writeFile(t, filepath.Join(repoRoot, "testcase", "boj", "1000", "metadata.yaml"), "title: A+B\n")
+	commitAll(t, repoRoot, "base")
+	base := runGit(t, repoRoot, "rev-parse", "HEAD")
+
+	writeFile(t, filepath.Join(repoRoot, "testcase", "boj", "unsupported.yaml"), "schemaVersion: 1\ninvalidBucket:\n  - 1000\n")
+	commitAll(t, repoRoot, "bad unsupported registry")
+
+	var output bytes.Buffer
+	if err := run([]string{"--repo-root", repoRoot, "--base", base}, &output); err == nil {
+		t.Fatal("run() succeeded for invalid unsupported.yaml, want error")
 	}
 }
 

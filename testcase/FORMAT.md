@@ -72,6 +72,12 @@ segments:
   프론트엔드 정렬 순서로도 사용됩니다. 이 값이 없으면 숫자로 해석 가능한 값은
   숫자순, 나머지는 사전순으로 정렬합니다.
 
+### `unsupported.yaml` (문제 유형 디렉터리에서 선택)
+
+`testcase/<problemType>/unsupported.yaml`은 저장소에 추가하지 않는 지원 제외
+문제 ID 목록을 기록합니다. 스키마, 사유 분류, 검증 규칙은
+[UNSUPPORTED.md](UNSUPPORTED.md)를 참고하세요.
+
 ### `description.md` (선택)
 
 Markdown 문제 설명입니다. 원문 문제 설명의 저작권을 가지고 있지 않다면
