@@ -1,0 +1,13 @@
+12
+push 1
+push 100000
+front
+back
+size
+empty
+pop
+front
+back
+pop
+empty
+back
