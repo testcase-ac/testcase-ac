@@ -15,7 +15,7 @@ Ingest one or more BOJ submissions (IDs or `https://acmicpc.net/source/{ID}` lin
 
 ## Default Workflow (CLI)
 
-Run the bundled CLI directly (verifies full AC in a headed persistent browser, ingests via `scripts/ingest-local.py` + `./tests/verify/run_problems.sh`, and commits on `main` without pushing; only push or open a PR if explicitly instructed):
+Run the bundled CLI directly (verifies full AC in a headed persistent browser, ingests via `scripts/ingest-local.py` + `./tests/verify/run_problems.sh`, and commits on the current branch without pushing; only push or open a PR if explicitly instructed):
 
 ```bash
 ./.agents/skills/ingest-boj-correct/scripts/ingest-playwright.py <id-or-url> [...]
@@ -52,4 +52,4 @@ If the default CLI cannot run (e.g. missing `uv`/Playwright/Chromium, or headles
    })()
    ```
 
-3. Before closing the tab, run `python3 .agents/skills/ingest-boj-correct/scripts/ingest-local.py <downloaded_json_path>` (options: `--filename`, `--author`, `--allow-duplicate`, `--skip-verify`), close the tab, and commit on `main` without pushing.
+3. Before closing the tab, run `python3 .agents/skills/ingest-boj-correct/scripts/ingest-local.py <downloaded_json_path>` (options: `--filename`, `--author`, `--allow-duplicate`, `--skip-verify`), close the tab, and commit on the current branch without pushing.
