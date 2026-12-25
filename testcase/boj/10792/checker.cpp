@@ -19,8 +19,22 @@ double readValue(InStream& stream) {
 int main(int argc, char* argv[]) {
     registerTestlibCmd(argc, argv);
 
+    inf.readInt(); // n
+    inf.readInt(); // w
+    long long u = inf.readLong();
+    long long v = inf.readLong();
+    long long uv = u * v;
+
     double jury = readValue(ans);
     double participant = readValue(ouf);
+
+    // Every interval endpoint is a multiple of 1 / (u * v), so recover the exact
+    // rational optimum from a decimal-rounded reference output before comparing.
+    double scaled = jury * static_cast<double>(uv);
+    double rounded = round(scaled);
+    if (fabs(scaled - rounded) <= 1e-3) {
+        jury = rounded / static_cast<double>(uv);
+    }
 
     if (!doubleCompare(jury, participant, EPS)) {
         quitf(_wa,

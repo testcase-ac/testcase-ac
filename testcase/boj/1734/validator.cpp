@@ -56,7 +56,9 @@ int main(int argc, char* argv[]) {
 
     sort(edges.begin(), edges.end());
     auto dup = adjacent_find(edges.begin(), edges.end());
-    ensuref(dup == edges.end(), "duplicate road: (%d, %d)", dup->first, dup->second);
+    if (dup != edges.end()) {
+        quitf(_fail, "duplicate road: (%d, %d)", dup->first, dup->second);
+    }
     ensuref(dsu.components == 1, "graph is not connected: %d components", dsu.components);
 
     int q = inf.readInt(1, 300000, "Q");
