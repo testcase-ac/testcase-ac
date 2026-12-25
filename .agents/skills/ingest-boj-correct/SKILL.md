@@ -5,54 +5,51 @@ description: Verify a human-written BOJ (acmicpc.net) accepted submission in an 
 
 # Ingest BOJ Correct Code
 
-Ingest a BOJ (`acmicpc.net`) reference solution into `testcase/boj/<problemId>/`.
+Ingest one or more BOJ submissions (IDs or `https://acmicpc.net/source/{ID}` links) into `testcase/boj/<problemId>/`.
 
 ## Requirements
 
-- **Verified AC on BOJ**: The reference code must be verified as accepted (full AC, not partial score) on BOJ so it is reliable for finding counterexamples.
-- **Human-written**: The code must be human-written to comply with BOJ policy.
-- **Supported problem**: Stop if the problem is listed in `testcase/boj/unsupported.yaml` (`testcase/UNSUPPORTED.md`).
+- **Verified full AC on BOJ**: Must be full Accepted (not partial score).
+- **Human-written**: Required by BOJ policy.
+- **Supported problem**: Stop if listed in `testcase/boj/unsupported.yaml` (`testcase/UNSUPPORTED.md`).
 
-## Input
+## Default Workflow (CLI)
 
-A BOJ submission ID or link (`https://acmicpc.net/source/{ID}`).
+Run the bundled CLI directly (verifies full AC in a headed persistent browser, ingests via `scripts/ingest-local.py` + `./tests/verify/run_problems.sh`, and commits on `main` without pushing; only push or open a PR if explicitly instructed):
 
-## Steps
+```bash
+./.agents/skills/ingest-boj-correct/scripts/ingest-playwright.py <id-or-url> [...]
+```
 
-1. **Verify and export from BOJ to a local JSON file**:
-   - Open `https://acmicpc.net/source/{ID}` in an agent-owned tab of an authenticated browser (requires signing in as the submitter, or as another account that solved the problem when public). If redirected to login or blocked, ask the user to authenticate that browser first.
-   - Evaluate this snippet in the page via the browser's JS-evaluate tool. It checks full AC (`result-ac`), downloads `{metadata, code}` as `boj_<problemId>_<submissionId>.json` when `isFullAC` is true, and returns only small metadata (keeping source code out of context):
+- **Options**: `--no-commit`, `--no-open`, `--extract-only`, `--filename <name>`, `--author <name>`, `--allow-duplicate`, `--skip-verify`, `--profile-dir <dir>`, `--auth-timeout <sec>`.
+- **Auth**: If login/challenge is needed, the CLI prints `{"event": "auth_required", ...}` on stderr and resumes automatically once signed in:
+  - **Headed desktop**: Ask the user to sign in inside the opened Chromium window.
+  - **Headless Linux**: The event includes `novncPort` and `novncUrl`. In an agent thread, pass `--no-open`, mirror `novncPort` in the user's browser (e.g. `preview_open` on `environment-port` with `novncUrl`'s path), ask the user to sign in, and close the preview tab afterward.
+- **Warnings / failures**: If JSON output warns `metadata.yaml` is missing, create it separately (`testcase/FORMAT.md`) when problem metadata is available and amend/commit. If verification fails, resolve before committing.
 
-     ```js
-     (() => {
-       const td = [...document.querySelectorAll('table tbody tr td')];
-       const res = td[4]?.querySelector('span') ?? td[4];
-       const isFullAC = !!res?.classList.contains('result-ac');
-       const code = document.querySelector('textarea[name="source"]')?.value ?? document.querySelector('.CodeMirror')?.CodeMirror?.getValue() ?? null;
-       const meta = { url: location.href, submissionId: td[0]?.textContent.trim() ?? '', user: td[1]?.textContent.trim() ?? '', problemId: td[2]?.textContent.trim() ?? '', title: td[3]?.textContent.trim() ?? '', result: res?.textContent.trim() ?? '', isFullAC, language: td[7]?.textContent.trim() ?? '', length: td[8]?.textContent.trim() ?? '', codeBytes: code === null ? null : new TextEncoder().encode(code).length, downloaded: false };
-       if (isFullAC && code !== null) {
-         const a = document.createElement('a');
-         a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...meta, code })], { type: 'application/json' }));
-         a.download = `boj_${meta.problemId}_${meta.submissionId}.json`;
-         document.body.appendChild(a); a.click(); a.remove();
-         meta.downloaded = true;
-       }
-       return meta;
-     })()
-     ```
+## Fallback (Agent Browser + Local Script)
 
-   - If `isFullAC` is false or the submission cannot be verified, stop without editing the repo.
-   - Read the downloaded JSON file path from the browser tab's status/downloads (fall back to returning `code` directly if the harness does not expose download paths).
-2. **Ingest locally**:
-   - Run the bundled CLI **before closing the browser tab** (closing the tab may delete temporary downloads):
+If the default CLI cannot run (e.g. missing `uv`/Playwright/Chromium, or headless without a virtual display/mirror like `Xtigervnc`/`noVNC`), explicitly warn the user why it could not run, then proceed:
 
-     ```bash
-     python3 .agents/skills/ingest-boj-correct/scripts/ingest-boj.py <downloaded_json_path>
-     ```
+1. Open `https://acmicpc.net/source/{ID}` in an agent-owned tab of an authenticated browser (ask the user to sign in if needed).
+2. Evaluate this snippet to verify full AC (`result-ac`) and download `boj_<problemId>_<submissionId>.json`:
 
-   - Interface: accepts `<downloaded_json_path>` (or `-` for stdin) plus optional `--filename`, `--author`, `--allow-duplicate`, `--skip-verify`. Checks `isFullAC`, `testcase/boj/unsupported.yaml`, and duplicates; maps BOJ language to extension / `metadata.yaml` `codes` override (retrying older C++/C standards on compile failure); writes `testcase/boj/<problemId>/correct_<submissionId>.<ext>` (normalized to LF with trailing newline, `0644` permissions); runs `./tests/verify/run_problems.sh testcase/boj/<problemId>`; prints a JSON summary (`ok`, `savedPath`, `metadataStatus`, `warnings`, `verificationStatus`, `sampledCasesCount`, `slowestCase`, `findings`).
-   - If the output warns that `metadata.yaml` is missing, fill in `metadata.yaml` separately (per `testcase/FORMAT.md`) when relevant problem metadata is available.
-   - Close any temporary browser tab opened for this task.
-3. **Commit and publish**:
-   - Commit the changes.
-   - If you are a repository maintainer with direct push access, push directly to `main`; otherwise open a pull request.
+   ```js
+   (() => {
+     const td = [...document.querySelectorAll('table tbody tr td')];
+     const res = td[4]?.querySelector('span') ?? td[4];
+     const isFullAC = !!res?.classList.contains('result-ac');
+     const code = document.querySelector('textarea[name="source"]')?.value ?? document.querySelector('.CodeMirror')?.CodeMirror?.getValue() ?? null;
+     const meta = { url: location.href, submissionId: td[0]?.textContent.trim() ?? '', user: td[1]?.textContent.trim() ?? '', problemId: td[2]?.textContent.trim() ?? '', title: td[3]?.textContent.trim() ?? '', result: res?.textContent.trim() ?? '', isFullAC, language: td[7]?.textContent.trim() ?? '', length: td[8]?.textContent.trim() ?? '', codeBytes: code === null ? null : new TextEncoder().encode(code).length, downloaded: false };
+     if (isFullAC && code !== null) {
+       const a = document.createElement('a');
+       a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...meta, code })], { type: 'application/json' }));
+       a.download = `boj_${meta.problemId}_${meta.submissionId}.json`;
+       document.body.appendChild(a); a.click(); a.remove();
+       meta.downloaded = true;
+     }
+     return meta;
+   })()
+   ```
+
+3. Before closing the tab, run `python3 .agents/skills/ingest-boj-correct/scripts/ingest-local.py <downloaded_json_path>` (options: `--filename`, `--author`, `--allow-duplicate`, `--skip-verify`), close the tab, and commit on `main` without pushing.
