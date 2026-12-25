@@ -302,7 +302,7 @@ def main() -> None:
     parser.add_argument("--repo-root", type=Path, help="Explicit repo root (auto-detected by default)")
     parser.add_argument("--filename", help="Explicit target filename (only for single submission)")
     parser.add_argument("--author", help="Optional explicit metadata.yaml authors override")
-    parser.add_argument("--allow-duplicate", action="store_true", help="Allow adding even if identical correct* exists")
+    parser.add_argument("--allow-duplicate", action="store_true", help="Allow adding even if duplicate of correct* or near-duplicate of rejected* exists")
     parser.add_argument("--skip-verify", action="store_true", help="Skip ./tests/verify/run_problems.sh")
     args = parser.parse_args()
 

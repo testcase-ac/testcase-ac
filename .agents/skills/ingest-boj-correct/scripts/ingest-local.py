@@ -118,6 +118,11 @@ def is_correct_file(filename: str) -> bool:
     return stem == "correct" or stem.startswith("correct_")
 
 
+def is_rejected_file(filename: str) -> bool:
+    stem = Path(filename).stem
+    return stem == "rejected" or stem.startswith("rejected_")
+
+
 def choose_filename(
     problem_dir: Path,
     ext: str,
@@ -156,10 +161,11 @@ def tokenize_code(code: str, ext: str) -> list[str]:
     return TOKEN_RE.findall(strip_comments(code, ext))
 
 
-def find_duplicate(
+def find_similar_solution(
     problem_dir: Path,
     code: str,
     ext: str,
+    role_predicate: Any,
     threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
 ) -> tuple[str, str, float] | None:
     if not problem_dir.is_dir():
@@ -169,7 +175,7 @@ def find_duplicate(
     best_near: tuple[float, str] | None = None
 
     for entry in sorted(problem_dir.iterdir()):
-        if not entry.is_file() or not is_correct_file(entry.name):
+        if not entry.is_file() or not role_predicate(entry.name):
             continue
         existing_raw = entry.read_text(encoding="utf-8", errors="replace")
         if existing_raw.replace("\r\n", "\n").strip() == normalized:
@@ -186,6 +192,24 @@ def find_duplicate(
     if best_near is not None:
         return best_near[1], "near_duplicate", round(best_near[0], 3)
     return None
+
+
+def find_duplicate(
+    problem_dir: Path,
+    code: str,
+    ext: str,
+    threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
+) -> tuple[str, str, float] | None:
+    return find_similar_solution(problem_dir, code, ext, is_correct_file, threshold)
+
+
+def find_rejected_match(
+    problem_dir: Path,
+    code: str,
+    ext: str,
+    threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
+) -> tuple[str, str, float] | None:
+    return find_similar_solution(problem_dir, code, ext, is_rejected_file, threshold)
 
 
 def yaml_quote(value: str) -> str:
@@ -275,7 +299,11 @@ def main() -> None:
     parser.add_argument("--repo-root", help="Repository root (auto-detected by default)")
     parser.add_argument("--filename", help="Explicit target filename (default: correct_<submissionId>.<ext>)")
     parser.add_argument("--author", help="Optional explicit metadata.yaml authors override for this file")
-    parser.add_argument("--allow-duplicate", action="store_true", help="Allow adding even if identical or near-identical correct* file exists")
+    parser.add_argument(
+        "--allow-duplicate",
+        action="store_true",
+        help="Allow adding even if duplicate of correct* or near-duplicate of rejected* exists (exact/formatting-only rejected* matches remain blocked)",
+    )
     parser.add_argument(
         "--similarity-threshold",
         type=float,
@@ -319,6 +347,27 @@ def main() -> None:
 
     problem_rel = f"testcase/boj/{problem_id}"
     problem_dir = repo_root / problem_rel
+
+    rej_match = find_rejected_match(problem_dir, code, ext, args.similarity_threshold)
+    if rej_match:
+        rej_name, match_type, similarity = rej_match
+        if match_type in ("exact", "formatting_or_comments_only"):
+            fail(
+                "matches_rejected_solution",
+                problemId=problem_id,
+                existingFile=f"{problem_rel}/{rej_name}",
+                matchType=match_type,
+                similarity=similarity,
+            )
+        if not args.allow_duplicate:
+            fail(
+                "similar_to_rejected_solution",
+                problemId=problem_id,
+                existingFile=f"{problem_rel}/{rej_name}",
+                matchType=match_type,
+                similarity=similarity,
+                hint="Inspect the diff against the rejected solution to confirm the bug is fixed, then re-run with --allow-duplicate.",
+            )
 
     if not args.allow_duplicate:
         dup = find_duplicate(problem_dir, code, ext, args.similarity_threshold)
