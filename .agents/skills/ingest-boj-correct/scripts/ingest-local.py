@@ -44,7 +44,7 @@ INCOMPLETE_PROBLEM_MESSAGES = {
     "problem has no case provider",
 }
 
-DEFAULT_SIMILARITY_THRESHOLD = 0.85
+DEFAULT_SIMILARITY_THRESHOLD = 0.90
 TOKEN_RE = re.compile(r"[A-Za-z_]\w*|\d+|[^\s\w]")
 C_FAMILY_COMMENT_RE = re.compile(
     r'("(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')|/\*.*?\*/|//[^\n]*',
