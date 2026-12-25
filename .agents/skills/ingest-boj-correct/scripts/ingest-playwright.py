@@ -294,7 +294,6 @@ def main() -> None:
     parser.add_argument("submissions", nargs="+", help="BOJ submission ID(s) or https://acmicpc.net/source/<ID> URL(s)")
     parser.add_argument("--profile-dir", type=Path, default=DEFAULT_PROFILE_DIR, help="Persistent Chromium profile dir")
     parser.add_argument("--auth-timeout", type=int, default=300, help="Seconds to wait for human auth in noVNC (default: 300)")
-    parser.add_argument("--no-open", action="store_true", help="Do not call `t3 browser open` automatically on auth")
     parser.add_argument("--force-vnc", action="store_true", help="Always use Xtigervnc even if a native display is detected")
     parser.add_argument("--native-display", action="store_true", help="Always use the native display instead of Xtigervnc")
     parser.add_argument("--extract-only", action="store_true", help="Only verify and print extracted JSON (do not write/ingest)")
@@ -373,12 +372,7 @@ def main() -> None:
                                 port, novnc_url = vdisp.start_novnc()
                                 mirror_info["novncPort"] = port
                                 mirror_info["novncUrl"] = novnc_url
-                                if not args.no_open and shutil.which("t3"):
-                                    subprocess.Popen(
-                                        ["t3", "browser", "open", novnc_url],
-                                        stdout=subprocess.DEVNULL,
-                                        stderr=subprocess.DEVNULL,
-                                    )
+                                mirror_info["message"] = "Please sign in to BOJ via novncUrl."
                             else:
                                 with contextlib.suppress(Exception):
                                     page.bring_to_front()

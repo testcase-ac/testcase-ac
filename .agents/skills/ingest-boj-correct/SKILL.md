@@ -21,11 +21,11 @@ Run the bundled CLI directly (verifies full AC in a headed persistent browser, i
 ./.agents/skills/ingest-boj-correct/scripts/ingest-playwright.py <id-or-url> [...]
 ```
 
-- **Options**: `--no-commit`, `--no-open`, `--extract-only`, `--filename <name>`, `--author <name>`, `--allow-duplicate`, `--skip-verify`, `--profile-dir <dir>`, `--auth-timeout <sec>`.
+- **Options**: `--no-commit`, `--extract-only`, `--filename <name>`, `--author <name>`, `--allow-duplicate`, `--skip-verify`, `--profile-dir <dir>`, `--auth-timeout <sec>`.
 - **Duplicate & rejected checks**: Blocks submissions that duplicate existing `correct_*` files or match existing `rejected_*` files (exact/formatting-only `rejected_*` matches are always blocked; near-duplicates `>= 0.90` require inspecting the fix and passing `--allow-duplicate`).
-- **Auth**: If login/challenge is needed, the CLI prints `{"event": "auth_required", ...}` on stderr and resumes automatically once signed in:
+- **Auth**: The persistent browser profile is usually already authenticated. In the rare case login/challenge is needed, the CLI prints `{"event": "auth_required", ...}` on stderr and resumes automatically once signed in:
   - **Headed desktop**: Ask the user to sign in inside the opened Chromium window.
-  - **Headless Linux**: The event includes `novncPort` and `novncUrl`. In an agent thread, pass `--no-open`, mirror `novncPort` in the user's browser (e.g. `preview_open` on `environment-port` with `novncUrl`'s path), ask the user to sign in, and close the preview tab afterward.
+  - **Headless Linux**: The event includes `novncPort` and `novncUrl` and leaves opening it to the caller — mirror `novncPort` in the user's browser (e.g. `preview_open` on `environment-port` with `novncUrl`'s path), ask the user to sign in, and close the preview tab afterward.
 - **Warnings / failures**: If JSON output warns `metadata.yaml` is missing, create it separately (`testcase/FORMAT.md`) when problem metadata is available and amend/commit. If verification fails, resolve before committing.
 
 ## Fallback (Agent Browser + Local Script)
