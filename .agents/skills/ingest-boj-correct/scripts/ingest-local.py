@@ -127,17 +127,7 @@ def choose_filename(
     problem_dir: Path,
     ext: str,
     submission_id: str,
-    requested: str | None,
 ) -> str:
-    if requested:
-        if "/" in requested or "\\" in requested or not is_correct_file(requested):
-            fail("invalid_filename", filename=requested, detail="Filename must be correct.<ext> or correct_*.<ext>")
-        if Path(requested).suffix.lower() != ext:
-            fail("extension_mismatch", filename=requested, expectedExtension=ext)
-        if (problem_dir / requested).exists():
-            fail("filename_exists", filename=requested)
-        return requested
-
     if submission_id.isdigit():
         by_id = f"correct_{submission_id}{ext}"
         if not (problem_dir / by_id).exists():
@@ -296,19 +286,12 @@ def summarize_verify(report: dict[str, Any] | None) -> dict[str, Any]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Ingest a BOJ submission JSON into testcase/boj/<problemId>.")
     parser.add_argument("submission_json", help="Path to exported BOJ submission JSON (or '-' for stdin)")
-    parser.add_argument("--repo-root", help="Repository root (auto-detected by default)")
-    parser.add_argument("--filename", help="Explicit target filename (default: correct_<submissionId>.<ext>)")
+    parser.add_argument("--repo-root", help=argparse.SUPPRESS)
     parser.add_argument("--author", help="Optional explicit metadata.yaml authors override for this file")
     parser.add_argument(
         "--allow-duplicate",
         action="store_true",
         help="Allow adding even if duplicate of correct* or near-duplicate of rejected* exists (exact/formatting-only rejected* matches remain blocked)",
-    )
-    parser.add_argument(
-        "--similarity-threshold",
-        type=float,
-        default=DEFAULT_SIMILARITY_THRESHOLD,
-        help=f"Token similarity threshold for near-duplicate blocking (default: {DEFAULT_SIMILARITY_THRESHOLD})",
     )
     parser.add_argument("--skip-verify", action="store_true", help="Skip ./tests/verify/run_problems.sh")
     args = parser.parse_args()
@@ -348,7 +331,7 @@ def main() -> None:
     problem_rel = f"testcase/boj/{problem_id}"
     problem_dir = repo_root / problem_rel
 
-    rej_match = find_rejected_match(problem_dir, code, ext, args.similarity_threshold)
+    rej_match = find_rejected_match(problem_dir, code, ext)
     if rej_match:
         rej_name, match_type, similarity = rej_match
         if match_type in ("exact", "formatting_or_comments_only"):
@@ -370,7 +353,7 @@ def main() -> None:
             )
 
     if not args.allow_duplicate:
-        dup = find_duplicate(problem_dir, code, ext, args.similarity_threshold)
+        dup = find_duplicate(problem_dir, code, ext)
         if dup:
             dup_name, match_type, similarity = dup
             fail(
@@ -382,7 +365,7 @@ def main() -> None:
             )
 
     problem_dir.mkdir(parents=True, exist_ok=True)
-    filename = choose_filename(problem_dir, ext, submission_id, args.filename)
+    filename = choose_filename(problem_dir, ext, submission_id)
     saved_path = problem_dir / filename
     normalized_code = code.replace("\r\n", "\n").replace("\r", "\n")
     saved_path.write_text(normalized_code, encoding="utf-8", newline="\n")

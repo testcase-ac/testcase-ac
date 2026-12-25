@@ -30,6 +30,7 @@ from playwright.sync_api import Page, sync_playwright
 
 NOVNC_WEB_DIR = Path("/usr/share/novnc")
 DEFAULT_PROFILE_DIR = Path.home() / ".cache" / "testcase-ac" / "boj-profile"
+AUTH_TIMEOUT_SECONDS = 300
 VIEWPORT = {"width": 1280, "height": 800}
 
 EXTRACT_JS = r"""
@@ -124,8 +125,7 @@ class VirtualDisplay:
         if not xvnc_bin:
             raise RuntimeError(
                 "No local GUI display detected and Xtigervnc/Xvnc is not installed "
-                "(install tigervnc/novnc/websockify, pass --native-display if a local screen is visible, "
-                "or use the agent-browser + ingest-local.py fallback)"
+                "(install tigervnc/novnc/websockify, or use the agent-browser + ingest-local.py fallback)"
             )
         self.display_num = find_free_display()
         self.vnc_port = find_free_port()
@@ -292,14 +292,7 @@ def main() -> None:
         description="Verify and ingest BOJ submission(s) using headed Playwright + Xtigervnc/noVNC auth mirroring."
     )
     parser.add_argument("submissions", nargs="+", help="BOJ submission ID(s) or https://acmicpc.net/source/<ID> URL(s)")
-    parser.add_argument("--profile-dir", type=Path, default=DEFAULT_PROFILE_DIR, help="Persistent Chromium profile dir")
-    parser.add_argument("--auth-timeout", type=int, default=300, help="Seconds to wait for human auth in noVNC (default: 300)")
-    parser.add_argument("--force-vnc", action="store_true", help="Always use Xtigervnc even if a native display is detected")
-    parser.add_argument("--native-display", action="store_true", help="Always use the native display instead of Xtigervnc")
-    parser.add_argument("--extract-only", action="store_true", help="Only verify and print extracted JSON (do not write/ingest)")
     parser.add_argument("--no-commit", action="store_true", help="Do not git commit after ingesting")
-    parser.add_argument("--repo-root", type=Path, help="Explicit repo root (auto-detected by default)")
-    parser.add_argument("--filename", help="Explicit target filename (only for single submission)")
     parser.add_argument("--author", help="Optional explicit metadata.yaml authors override")
     parser.add_argument("--allow-duplicate", action="store_true", help="Allow adding even if duplicate of correct* or near-duplicate of rejected* exists")
     parser.add_argument("--skip-verify", action="store_true", help="Skip ./tests/verify/run_problems.sh")
@@ -311,15 +304,12 @@ def main() -> None:
         print(json.dumps({"ok": False, "error": "invalid_argument", "detail": str(exc)}, indent=2))
         sys.exit(2)
 
-    if args.filename and len(submission_ids) > 1:
-        print(json.dumps({"ok": False, "error": "filename_only_for_single_submission"}, indent=2))
-        sys.exit(2)
+    repo_root = find_repo_root()
+    profile_dir = Path(os.environ["BOJ_PROFILE_DIR"]).expanduser() if os.environ.get("BOJ_PROFILE_DIR") else DEFAULT_PROFILE_DIR
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = profile_dir.parent / f"{profile_dir.name}.lock"
 
-    repo_root = args.repo_root.resolve() if args.repo_root else find_repo_root()
-    args.profile_dir.mkdir(parents=True, exist_ok=True)
-    lock_path = args.profile_dir.parent / f"{args.profile_dir.name}.lock"
-
-    use_vnc = args.force_vnc or (not args.native_display and not has_native_display())
+    use_vnc = not has_native_display()
     vdisp: VirtualDisplay | None = None
 
     def cleanup(*_args: Any) -> None:
@@ -343,7 +333,7 @@ def main() -> None:
 
             with sync_playwright() as p:
                 context = p.chromium.launch_persistent_context(
-                    user_data_dir=str(args.profile_dir),
+                    user_data_dir=str(profile_dir),
                     headless=False,
                     viewport=VIEWPORT,
                     ignore_default_args=["--enable-automation"],
@@ -379,7 +369,7 @@ def main() -> None:
                                 mirror_info["message"] = "Please sign in to BOJ in the opened Chromium window."
                             print(json.dumps(mirror_info, ensure_ascii=False), file=sys.stderr, flush=True)
 
-                            deadline = time.monotonic() + args.auth_timeout
+                            deadline = time.monotonic() + AUTH_TIMEOUT_SECONDS
                             while time.monotonic() < deadline:
                                 page.wait_for_timeout(1000)
                                 need_auth, reason, data = needs_human_interaction(page, sid)
@@ -408,15 +398,7 @@ def main() -> None:
                             )
                             continue
 
-                        if args.extract_only:
-                            summary = {k: v for k, v in data.items() if k != "code"}
-                            summary["ok"] = True
-                            results.append(summary)
-                            continue
-
                         extra_args: list[str] = []
-                        if args.filename:
-                            extra_args.extend(["--filename", args.filename])
                         if args.author:
                             extra_args.extend(["--author", args.author])
                         if args.allow_duplicate:

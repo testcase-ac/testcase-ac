@@ -21,11 +21,14 @@ Run the bundled CLI directly (verifies full AC in a headed persistent browser, i
 ./.agents/skills/ingest-boj-correct/scripts/ingest-playwright.py <id-or-url> [...]
 ```
 
-- **Options**: `--no-commit`, `--extract-only`, `--filename <name>`, `--author <name>`, `--allow-duplicate`, `--skip-verify`, `--profile-dir <dir>`, `--auth-timeout <sec>`.
-- **Duplicate & rejected checks**: Blocks submissions that duplicate existing `correct_*` files or match existing `rejected_*` files (exact/formatting-only `rejected_*` matches are always blocked; near-duplicates `>= 0.90` require inspecting the fix and passing `--allow-duplicate`).
-- **Auth**: The persistent browser profile is usually already authenticated. In the rare case login/challenge is needed, the CLI prints `{"event": "auth_required", ...}` on stderr and resumes automatically once signed in:
+- **Options** (pass only when needed):
+  - `--no-commit`: batch multiple ingestions into one commit, pair with other edits, or inspect before committing.
+  - `--allow-duplicate`: intentionally add a similar `correct_*` or a verified fix that is a near-duplicate (`>= 0.90`) of an existing `rejected_*` file (exact/formatting-only `rejected_*` matches are always blocked).
+  - `--skip-verify`: skip automatic verification inside the script when follow-up edits are needed first; run `./tests/verify/run_problems.sh` manually before committing.
+  - `--author <name>`: set `metadata.yaml`'s `authors` override only when attributing code to someone other than the git commit author.
+- **Auth**: When the persistent profile is already signed in, the CLI runs non-interactively to completion and prints the result JSON on stdout. If login/challenge is needed, it prints `{"event": "auth_required", ...}` on stderr and resumes automatically once signed in:
   - **Headed desktop**: Ask the user to sign in inside the opened Chromium window.
-  - **Headless Linux**: The event includes `novncPort` and `novncUrl` and leaves opening it to the caller — mirror `novncPort` in the user's browser (e.g. `preview_open` on `environment-port` with `novncUrl`'s path), ask the user to sign in, and close the preview tab afterward.
+  - **Headless Linux**: The event includes `novncPort` and `novncUrl` — mirror `novncPort` in the user's browser (e.g. `preview_open` on `environment-port` with `novncUrl`'s path), ask the user to sign in, and close the preview tab afterward.
 - **Warnings / failures**: If JSON output warns `metadata.yaml` is missing, create it separately (`testcase/FORMAT.md`) when problem metadata is available and amend/commit. If verification fails, resolve before committing.
 
 ## Fallback (Agent Browser + Local Script)
@@ -53,4 +56,4 @@ If the default CLI cannot run (e.g. missing `uv`/Playwright/Chromium, or headles
    })()
    ```
 
-3. Before closing the tab, run `python3 .agents/skills/ingest-boj-correct/scripts/ingest-local.py <downloaded_json_path>` (options: `--filename`, `--author`, `--allow-duplicate`, `--skip-verify`), close the tab, and commit on the current branch without pushing.
+3. Before closing the tab, run `python3 .agents/skills/ingest-boj-correct/scripts/ingest-local.py <downloaded_json_path>` (options: `--author`, `--allow-duplicate`, `--skip-verify`), close the tab, and commit on the current branch without pushing.
