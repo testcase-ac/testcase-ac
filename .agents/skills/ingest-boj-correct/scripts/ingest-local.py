@@ -283,8 +283,6 @@ def main() -> None:
     filename = choose_filename(problem_dir, ext, submission_id, args.filename)
     saved_path = problem_dir / filename
     normalized_code = code.replace("\r\n", "\n").replace("\r", "\n")
-    if not normalized_code.endswith("\n"):
-        normalized_code += "\n"
     saved_path.write_text(normalized_code, encoding="utf-8", newline="\n")
     os.chmod(saved_path, 0o644)
 
