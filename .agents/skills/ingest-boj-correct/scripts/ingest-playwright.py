@@ -51,7 +51,6 @@ EXTRACT_JS = r"""
     result: res?.textContent.trim() ?? '',
     isFullAC,
     language: td[7]?.textContent.trim() ?? '',
-    length: td[8]?.textContent.trim() ?? '',
     codeBytes: code === null ? null : new TextEncoder().encode(code).length,
     code,
   };

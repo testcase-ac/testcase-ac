@@ -40,7 +40,7 @@ If the default CLI cannot run (e.g. missing `uv`/Playwright/Chromium, or headles
      const res = td[4]?.querySelector('span') ?? td[4];
      const isFullAC = !!res?.classList.contains('result-ac');
      const code = document.querySelector('textarea[name="source"]')?.value ?? document.querySelector('.CodeMirror')?.CodeMirror?.getValue() ?? null;
-     const meta = { url: location.href, submissionId: td[0]?.textContent.trim() ?? '', user: td[1]?.textContent.trim() ?? '', problemId: td[2]?.textContent.trim() ?? '', title: td[3]?.textContent.trim() ?? '', result: res?.textContent.trim() ?? '', isFullAC, language: td[7]?.textContent.trim() ?? '', length: td[8]?.textContent.trim() ?? '', codeBytes: code === null ? null : new TextEncoder().encode(code).length, downloaded: false };
+     const meta = { url: location.href, submissionId: td[0]?.textContent.trim() ?? '', user: td[1]?.textContent.trim() ?? '', problemId: td[2]?.textContent.trim() ?? '', title: td[3]?.textContent.trim() ?? '', result: res?.textContent.trim() ?? '', isFullAC, language: td[7]?.textContent.trim() ?? '', codeBytes: code === null ? null : new TextEncoder().encode(code).length, downloaded: false };
      if (isFullAC && code !== null) {
        const a = document.createElement('a');
        a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...meta, code })], { type: 'application/json' }));

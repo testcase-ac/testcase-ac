@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import os
 import re
@@ -42,6 +43,16 @@ INCOMPLETE_PROBLEM_MESSAGES = {
     "problem has no validator",
     "problem has no case provider",
 }
+
+DEFAULT_SIMILARITY_THRESHOLD = 0.85
+TOKEN_RE = re.compile(r"[A-Za-z_]\w*|\d+|[^\s\w]")
+C_FAMILY_COMMENT_RE = re.compile(
+    r'("(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')|/\*.*?\*/|//[^\n]*',
+    re.S,
+)
+PY_COMMENT_RE = re.compile(
+    r'("""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')|#[^\n]*',
+)
 
 
 def fail(error: str, **extra: Any) -> None:
@@ -135,16 +146,45 @@ def choose_filename(
     return f"correct_{idx}{ext}"
 
 
-def find_duplicate(problem_dir: Path, code: str) -> str | None:
+def strip_comments(code: str, ext: str) -> str:
+    if ext == ".py":
+        return PY_COMMENT_RE.sub(lambda m: m.group(1) or "", code)
+    return C_FAMILY_COMMENT_RE.sub(lambda m: m.group(1) or "", code)
+
+
+def tokenize_code(code: str, ext: str) -> list[str]:
+    return TOKEN_RE.findall(strip_comments(code, ext))
+
+
+def find_duplicate(
+    problem_dir: Path,
+    code: str,
+    ext: str,
+    threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
+) -> tuple[str, str, float] | None:
     if not problem_dir.is_dir():
         return None
     normalized = code.replace("\r\n", "\n").strip()
+    new_tokens = tokenize_code(code, ext)
+    best_near: tuple[float, str] | None = None
+
     for entry in sorted(problem_dir.iterdir()):
         if not entry.is_file() or not is_correct_file(entry.name):
             continue
-        existing = entry.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").strip()
-        if existing == normalized:
-            return entry.name
+        existing_raw = entry.read_text(encoding="utf-8", errors="replace")
+        if existing_raw.replace("\r\n", "\n").strip() == normalized:
+            return entry.name, "exact", 1.0
+        existing_tokens = tokenize_code(existing_raw, entry.suffix.lower())
+        if not new_tokens or not existing_tokens:
+            continue
+        if new_tokens == existing_tokens:
+            return entry.name, "formatting_or_comments_only", 1.0
+        ratio = difflib.SequenceMatcher(None, new_tokens, existing_tokens).ratio()
+        if ratio >= threshold and (best_near is None or ratio > best_near[0]):
+            best_near = (ratio, entry.name)
+
+    if best_near is not None:
+        return best_near[1], "near_duplicate", round(best_near[0], 3)
     return None
 
 
@@ -235,7 +275,13 @@ def main() -> None:
     parser.add_argument("--repo-root", help="Repository root (auto-detected by default)")
     parser.add_argument("--filename", help="Explicit target filename (default: correct_<submissionId>.<ext>)")
     parser.add_argument("--author", help="Optional explicit metadata.yaml authors override for this file")
-    parser.add_argument("--allow-duplicate", action="store_true", help="Allow adding even if identical correct* file exists")
+    parser.add_argument("--allow-duplicate", action="store_true", help="Allow adding even if identical or near-identical correct* file exists")
+    parser.add_argument(
+        "--similarity-threshold",
+        type=float,
+        default=DEFAULT_SIMILARITY_THRESHOLD,
+        help=f"Token similarity threshold for near-duplicate blocking (default: {DEFAULT_SIMILARITY_THRESHOLD})",
+    )
     parser.add_argument("--skip-verify", action="store_true", help="Skip ./tests/verify/run_problems.sh")
     args = parser.parse_args()
 
@@ -275,9 +321,16 @@ def main() -> None:
     problem_dir = repo_root / problem_rel
 
     if not args.allow_duplicate:
-        dup = find_duplicate(problem_dir, code)
+        dup = find_duplicate(problem_dir, code, ext, args.similarity_threshold)
         if dup:
-            fail("duplicate_solution", problemId=problem_id, existingFile=f"{problem_rel}/{dup}")
+            dup_name, match_type, similarity = dup
+            fail(
+                "duplicate_solution",
+                problemId=problem_id,
+                existingFile=f"{problem_rel}/{dup_name}",
+                matchType=match_type,
+                similarity=similarity,
+            )
 
     problem_dir.mkdir(parents=True, exist_ok=True)
     filename = choose_filename(problem_dir, ext, submission_id, args.filename)
