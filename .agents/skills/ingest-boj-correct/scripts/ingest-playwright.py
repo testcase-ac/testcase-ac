@@ -123,7 +123,11 @@ class VirtualDisplay:
     def start(self) -> None:
         xvnc_bin = shutil.which("Xtigervnc") or shutil.which("Xvnc")
         if not xvnc_bin:
-            raise RuntimeError("Xtigervnc/Xvnc is not installed")
+            raise RuntimeError(
+                "No local GUI display detected and Xtigervnc/Xvnc is not installed "
+                "(install tigervnc/novnc/websockify, pass --native-display if a local screen is visible, "
+                "or use the agent-browser + ingest-local.py fallback)"
+            )
         self.display_num = find_free_display()
         self.vnc_port = find_free_port()
         cmd = [
@@ -212,8 +216,21 @@ def needs_human_interaction(page: Page, submission_id: str) -> tuple[bool, str, 
 
 
 def has_native_display() -> bool:
-    if sys.platform in ("darwin", "win32"):
+    if sys.platform == "darwin":
+        if os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY"):
+            return False
+        with contextlib.suppress(Exception):
+            out = subprocess.run(
+                ["launchctl", "managername"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+            ).stdout.strip()
+            if out and out != "Aqua":
+                return False
         return True
+    if sys.platform == "win32":
+        return not (os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY"))
     return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
 
@@ -279,7 +296,8 @@ def main() -> None:
     parser.add_argument("--profile-dir", type=Path, default=DEFAULT_PROFILE_DIR, help="Persistent Chromium profile dir")
     parser.add_argument("--auth-timeout", type=int, default=300, help="Seconds to wait for human auth in noVNC (default: 300)")
     parser.add_argument("--no-open", action="store_true", help="Do not call `t3 browser open` automatically on auth")
-    parser.add_argument("--force-vnc", action="store_true", help="Always use Xtigervnc even if DISPLAY is set")
+    parser.add_argument("--force-vnc", action="store_true", help="Always use Xtigervnc even if a native display is detected")
+    parser.add_argument("--native-display", action="store_true", help="Always use the native display instead of Xtigervnc")
     parser.add_argument("--extract-only", action="store_true", help="Only verify and print extracted JSON (do not write/ingest)")
     parser.add_argument("--no-commit", action="store_true", help="Do not git commit after ingesting")
     parser.add_argument("--repo-root", type=Path, help="Explicit repo root (auto-detected by default)")
@@ -303,7 +321,7 @@ def main() -> None:
     args.profile_dir.mkdir(parents=True, exist_ok=True)
     lock_path = args.profile_dir.parent / f"{args.profile_dir.name}.lock"
 
-    use_vnc = args.force_vnc or not has_native_display()
+    use_vnc = args.force_vnc or (not args.native_display and not has_native_display())
     vdisp: VirtualDisplay | None = None
 
     def cleanup(*_args: Any) -> None:
