@@ -36,10 +36,10 @@ RUN case "${TARGETARCH:-amd64}" in \
 # Keep contestant toolchains on their existing repository while updating the OS.
 FROM amazonlinux:2023.11.20260413.0 AS contestant-rpms
 
-RUN dnf install -y dnf-plugins-core gcc gcc-c++ java-17-amazon-corretto-devel nodejs python3.13 rust \
+RUN dnf install -y dnf-plugins-core gcc gcc-c++ libasan libubsan java-17-amazon-corretto-devel nodejs python3.13 rust \
     && mkdir /rpms \
     && rpm -qa --qf '%{NAME} %{NEVRA}\n' \
-      | awk '$1 ~ /^(gcc.*|cpp|annobin.*|libgcc|libgomp|libstdc\+\+.*|java-17-amazon-corretto.*|nodejs.*|python3\.13.*|rust.*)$/ {print $2}' \
+      | awk '$1 ~ /^(gcc.*|cpp|annobin.*|libgcc|libgomp|libasan|libubsan|libstdc\+\+.*|java-17-amazon-corretto.*|nodejs.*|python3\.13.*|rust.*)$/ {print $2}' \
       | sort > /rpms/versions.txt \
     && xargs dnf download --destdir=/rpms < /rpms/versions.txt
 

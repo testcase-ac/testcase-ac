@@ -129,7 +129,6 @@ func (states rejectedSolutionStates) verifyInput(ctx context.Context, iv *inputV
 		if program == nil {
 			continue
 		}
-		states.setAttempted(rejected.Filename)
 		result := iv.runner.run(ctx, *program, input.Content, nil, limitsFor(iv.problem, rejected.Language))
 		if !result.Success || result.Verdict != contracts.VerdictAccepted {
 			states.setProved(rejected.Filename)
@@ -138,12 +137,19 @@ func (states rejectedSolutionStates) verifyInput(ctx context.Context, iv *inputV
 		output := util.CleanStdout(result.Stdout, "no")
 		if iv.checker != nil {
 			result := iv.runner.runChecker(ctx, *iv.checker, input.Content, output, jury, helperLimits())
-			if !result.Success || result.Verdict != contracts.VerdictAccepted {
+			if !result.Success {
+				iv.report.addInputExecution(StageChecker, iv.problem.Checker.Filename, input, fmt.Sprintf("checker failed while judging rejected solution %s", rejected.Filename), result)
+				continue
+			}
+			if result.Verdict != contracts.VerdictAccepted {
 				states.setProved(rejected.Filename)
+				continue
 			}
 		} else if !util.CompareOutput(output, jury) {
 			states.setProved(rejected.Filename)
+			continue
 		}
+		states.setAttempted(rejected.Filename)
 	}
 }
 
@@ -185,10 +191,11 @@ func (iv *inputVerifier) verifyCorrectConsistency(ctx context.Context, input tes
 
 func (iv *inputVerifier) runReference(ctx context.Context, code loader.CodeFile, program executor.CompiledProgram, input testInput) executor.ExecutionResult {
 	limits := limitsFor(iv.problem, code.Language)
+	effective := executor.EffectiveLimits(program, limits)
 	result := iv.runner.run(ctx, program, input.Content, nil, limits)
 	iv.report.ReferenceTimings = append(iv.report.ReferenceTimings, ReferenceTiming{
 		ReferenceFilename: code.Filename, InputFilename: input.Filename, Seed: input.Seed,
-		RuntimeSeconds: result.Time, TimeLimitSeconds: limits.TimeSeconds,
+		RuntimeSeconds: result.Time, TimeLimitSeconds: effective.TimeSeconds,
 	})
 	return result
 }

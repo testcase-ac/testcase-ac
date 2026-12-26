@@ -758,3 +758,159 @@ func TestCsharpTemplateUsesRuntimeNuGetRoot(t *testing.T) {
 		t.Fatalf("project.assets.json still referenced read-only NuGet root: %s", truncateText(text, 500, 20))
 	}
 }
+
+func TestSanitizedCppCatchesMemoryUBAndAssertionBugs(t *testing.T) {
+	requireCommands(t, "g++")
+
+	limits := Limits{TimeSeconds: 5, MemoryMB: 256}
+
+	t.Run("clean program runs under ASan with isolated cache and non-C++ stays unsanitized", func(t *testing.T) {
+		code := `#include <iostream>
+#include <vector>
+int main() {
+    int a, b;
+    std::cin >> a >> b;
+    std::vector<int> v = {a, b};
+    std::cout << v[0] + v[1] << "\n";
+    return 0;
+}
+`
+		normal := Compile(context.Background(), Source{Code: code, Language: contracts.LanguageCpp23})
+		if !normal.Success || normal.Program.Sanitized {
+			t.Fatalf("Compile(Sanitize=false) = %+v, want success with Sanitized=false", normal)
+		}
+		compiled := Compile(context.Background(), Source{Code: code, Language: contracts.LanguageCpp23, Sanitize: true})
+		if !compiled.Success || !compiled.Program.Sanitized {
+			t.Fatalf("Compile(Sanitize=true) = %+v, want success with Sanitized=true", compiled)
+		}
+		if compiled.Program.Dir == normal.Program.Dir {
+			t.Fatalf("sanitized cache dir %q collides with normal cache dir", compiled.Program.Dir)
+		}
+		res := Run(context.Background(), *compiled.Program, "20 22\n", nil, limits)
+		if !res.Success || res.Verdict != contracts.VerdictAccepted || util.CleanStdout(res.Stdout, "no") != "42" {
+			t.Fatalf("Run() = %+v, want AC with stdout 42", res)
+		}
+
+		py := Compile(context.Background(), Source{Code: "print(42)\n", Language: contracts.LanguagePython3, Sanitize: true})
+		if !py.Success || py.Program.Sanitized {
+			t.Fatalf("Compile(python3, Sanitize=true) = %+v, want success with Sanitized=false", py)
+		}
+	})
+
+	t.Run("catches heap buffer overflow with ASan", func(t *testing.T) {
+		code := `#include <iostream>
+int main() {
+    int n, idx;
+    std::cin >> n >> idx;
+    int* p = new int[n]();
+    volatile int x = p[idx];
+    std::cout << x << "\n";
+    delete[] p;
+    return 0;
+}
+`
+		compiled := Compile(context.Background(), Source{Code: code, Language: contracts.LanguageCpp23, Sanitize: true})
+		if !compiled.Success {
+			t.Fatalf("Compile(Sanitize=true) failed: %+v", compiled)
+		}
+		res := Run(context.Background(), *compiled.Program, "2 3\n", nil, limits)
+		if res.Success || res.Verdict != contracts.VerdictRuntimeError || res.ReturnCode != 77 {
+			t.Fatalf("Run() = %+v, want RTE with return code 77", res)
+		}
+		if !strings.Contains(res.Stderr, "AddressSanitizer") {
+			t.Fatalf("stderr = %q, want AddressSanitizer diagnostic", res.Stderr)
+		}
+	})
+
+	t.Run("catches signed integer overflow with UBSan", func(t *testing.T) {
+		code := `#include <climits>
+#include <iostream>
+int main() {
+    int x;
+    std::cin >> x;
+    std::cout << (x + 1) << "\n";
+    return 0;
+}
+`
+		compiled := Compile(context.Background(), Source{Code: code, Language: contracts.LanguageCpp23, Sanitize: true})
+		if !compiled.Success {
+			t.Fatalf("Compile(Sanitize=true) failed: %+v", compiled)
+		}
+		res := Run(context.Background(), *compiled.Program, "2147483647\n", nil, limits)
+		if res.Success || res.Verdict != contracts.VerdictRuntimeError || res.ReturnCode != 77 {
+			t.Fatalf("Run() = %+v, want RTE with return code 77", res)
+		}
+		if !strings.Contains(res.Stderr, "signed integer overflow") {
+			t.Fatalf("stderr = %q, want UBSan overflow diagnostic", res.Stderr)
+		}
+	})
+
+	t.Run("catches vector OOB inside reserved capacity via _GLIBCXX_ASSERTIONS with exit 77", func(t *testing.T) {
+		code := `#include <iostream>
+#include <vector>
+int main() {
+    std::vector<int> v;
+    v.reserve(16);
+    v.push_back(7);
+    int idx;
+    std::cin >> idx;
+    std::cout << v[idx] << "\n";
+    return 0;
+}
+`
+		compiled := Compile(context.Background(), Source{Code: code, Language: contracts.LanguageCpp23, Sanitize: true})
+		if !compiled.Success {
+			t.Fatalf("Compile(Sanitize=true) failed: %+v", compiled)
+		}
+		res := Run(context.Background(), *compiled.Program, "1\n", nil, limits)
+		if res.Success || res.Verdict != contracts.VerdictRuntimeError || res.ReturnCode != 77 {
+			t.Fatalf("Run() = %+v, want RTE (77) from _GLIBCXX_ASSERTIONS + handle_abort=1", res)
+		}
+	})
+
+	t.Run("checker sanitizer crash maps to RTE instead of WA", func(t *testing.T) {
+		checkerCode := `#include "testlib.h"
+#include <vector>
+int main(int argc, char* argv[]) {
+    registerTestlibCmd(argc, argv);
+    int* p = new int[1]{ouf.readInt()};
+    volatile int bad = p[5];
+    delete[] p;
+    if (bad == ans.readInt()) quitf(_ok, "ok");
+    quitf(_ok, "ok");
+}
+`
+		compiled := Compile(context.Background(), Source{Code: checkerCode, Language: contracts.LanguageCpp23, Sanitize: true})
+		if !compiled.Success {
+			t.Fatalf("Compile(Sanitize=true) failed: %+v", compiled)
+		}
+		res := RunChecker(context.Background(), *compiled.Program, "1\n", "1\n", "1\n", limits)
+		if res.Success || res.Verdict != contracts.VerdictRuntimeError || res.ReturnCode != 77 {
+			t.Fatalf("RunChecker() = %+v, want RTE (77), not WA", res)
+		}
+	})
+
+	t.Run("sanitized run scales timeout while unsanitized run does not", func(t *testing.T) {
+		code := `#include <chrono>
+#include <iostream>
+#include <thread>
+int main() {
+    std::this_thread::sleep_for(std::chrono::milliseconds(350));
+    std::cout << "ok\n";
+    return 0;
+}
+`
+		tightLimits := Limits{TimeSeconds: 0.2, MemoryMB: 256}
+		normal := Compile(context.Background(), Source{Code: code, Language: contracts.LanguageCpp23})
+		sanitized := Compile(context.Background(), Source{Code: code, Language: contracts.LanguageCpp23, Sanitize: true})
+		if !normal.Success || !sanitized.Success {
+			t.Fatalf("compile failed: normal=%+v sanitized=%+v", normal, sanitized)
+		}
+		if res := Run(context.Background(), *normal.Program, "", nil, tightLimits); res.Verdict != contracts.VerdictTimeLimit {
+			t.Fatalf("unsanitized Run() = %+v, want TLE", res)
+		}
+		if res := Run(context.Background(), *sanitized.Program, "", nil, tightLimits); !res.Success || res.Verdict != contracts.VerdictAccepted {
+			t.Fatalf("sanitized Run() = %+v, want AC under scaled timeout", res)
+		}
+	})
+}

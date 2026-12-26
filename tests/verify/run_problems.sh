@@ -10,14 +10,14 @@ DOCKERFILE_PATH="${REPO_ROOT}/deploy/stresser.Dockerfile"
 source "${REPO_ROOT}/deploy/util/runtime_image.sh"
 
 if [ "$#" -lt 1 ]; then
-    echo "usage: $0 [--validate-inputs] testcase/<type>/<id> [testcase/<type>/<id> ...]" >&2
+    echo "usage: $0 [--validate-inputs] [--sanitize] testcase/<type>/<id> [testcase/<type>/<id> ...]" >&2
     exit 2
 fi
 
 VERIFY_FLAGS=()
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --validate-inputs)
+        --validate-inputs|--sanitize)
             VERIFY_FLAGS+=("$1")
             shift
             ;;
@@ -36,7 +36,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ "$#" -lt 1 ]; then
-    echo "usage: $0 [--validate-inputs] testcase/<type>/<id> [testcase/<type>/<id> ...]" >&2
+    echo "usage: $0 [--validate-inputs] [--sanitize] testcase/<type>/<id> [testcase/<type>/<id> ...]" >&2
     exit 2
 fi
 

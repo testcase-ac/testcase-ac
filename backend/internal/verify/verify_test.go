@@ -1008,6 +1008,7 @@ type fakeExecutor struct {
 	checkerResultsByInput map[checkerCall]executor.ExecutionResult
 	compileResultsByCode  map[string]executor.CompileResult
 	compileCalls          []string
+	compileSanitized      map[string]bool
 	calls                 []string
 	checkerCalls          []string
 	rawRunInputs          map[string][]string
@@ -1019,18 +1020,27 @@ func newFakeExecutor() *fakeExecutor {
 		runResultSequences:    map[runCall][]executor.ExecutionResult{},
 		checkerResultsByInput: map[checkerCall]executor.ExecutionResult{},
 		compileResultsByCode:  map[string]executor.CompileResult{},
+		compileSanitized:      map[string]bool{},
 		rawRunInputs:          map[string][]string{},
 	}
 }
 
 func (f *fakeExecutor) Compile(_ context.Context, source executor.Source) executor.CompileResult {
 	f.compileCalls = append(f.compileCalls, source.Code)
+	f.compileSanitized[source.Code] = source.Sanitize
 	if result, ok := f.compileResultsByCode[source.Code]; ok {
 		return result
 	}
+	sanitized := false
+	switch source.Language {
+	case contracts.LanguageCpp23, contracts.LanguageCpp20, contracts.LanguageCpp17, contracts.LanguageCpp14,
+		contracts.LanguageC11, contracts.LanguageC99:
+		sanitized = source.Sanitize
+	}
 	program := &executor.CompiledProgram{
-		Dir:      source.Code,
-		Language: source.Language,
+		Dir:       source.Code,
+		Language:  source.Language,
+		Sanitized: sanitized,
 	}
 	return executor.CompileResult{Success: true, Program: program}
 }
@@ -1165,4 +1175,76 @@ func findFindingWithInput(report VerifyReport, severity Severity, stage Stage, f
 		}
 	}
 	return Finding{}, false
+}
+
+func TestVerifySanitizeExemptsRejectedAndReportsCheckerErrors(t *testing.T) {
+	problem := fakeProblem(
+		[]string{"correct.cpp"},
+		&loader.CodeFile{Filename: "validator.cpp", Content: "validator.cpp", Language: contracts.LanguageCpp23},
+		[]loader.TestcaseFile{{Filename: "testcase_1.in", Content: "1\n"}},
+		true,
+	)
+	problem.CorrectCodes[0].Language = contracts.LanguageCpp23
+	problem.RejectedCodes = []loader.CodeFile{
+		{Filename: "rejected_bad.cpp", Content: "rejected_bad.cpp", Language: contracts.LanguageCpp23},
+	}
+
+	t.Run("sanitizes non-rejected files only and records effective timeout", func(t *testing.T) {
+		multiProblem := problem
+		multiProblem.TimeLimitMS = 1000
+		multiProblem.CorrectCodes = []loader.CodeFile{
+			{Filename: "correct.cpp", Content: "correct.cpp", Language: contracts.LanguageCpp23},
+			{Filename: "correct.py", Content: "correct.py", Language: contracts.LanguagePython3},
+		}
+		fake := newFakeExecutor()
+		fake.setSuccessfulRunResult("correct.cpp", "1\n", nil, "ok\n")
+		fake.setSuccessfulRunResult("correct.py", "1\n", nil, "ok\n")
+		fake.setSuccessfulRunResult("rejected_bad.cpp", "1\n", nil, "wrong\n")
+		fake.setCheckerResult("1\n", "wrong", "ok", executor.ExecutionResult{
+			Success: true, Verdict: contracts.VerdictWrongAnswer, ReturnCode: 1,
+		})
+
+		report := fakeVerifier(fake).verifyProblemWithOptions(context.Background(), multiProblem, VerifyOptions{Sanitize: true})
+		if report.HasErrorFinding {
+			t.Fatalf("unexpected findings: %+v", report.Findings)
+		}
+		for _, sanitizedCode := range []string{"correct.cpp", "validator.cpp", "checker.cpp"} {
+			if !fake.compileSanitized[sanitizedCode] {
+				t.Fatalf("expected %s to compile with Sanitize=true", sanitizedCode)
+			}
+		}
+		if fake.compileSanitized["rejected_bad.cpp"] {
+			t.Fatalf("expected rejected_bad.cpp to compile with Sanitize=false")
+		}
+		timings := map[string]float64{}
+		for _, timing := range report.ReferenceTimings {
+			timings[timing.ReferenceFilename] = timing.TimeLimitSeconds
+		}
+		if timings["correct.cpp"] != 3 {
+			t.Fatalf("correct.cpp TimeLimitSeconds = %v, want 3", timings["correct.cpp"])
+		}
+		if timings["correct.py"] != 5 {
+			t.Fatalf("correct.py TimeLimitSeconds = %v, want 5 (nominal BOJ Python limit)", timings["correct.py"])
+		}
+	})
+
+	t.Run("checker runtime error on rejected output reports checker finding without claiming acceptance", func(t *testing.T) {
+		fake := newFakeExecutor()
+		fake.setSuccessfulRunResult("correct.cpp", "1\n", nil, "ok\n")
+		fake.setSuccessfulRunResult("rejected_bad.cpp", "1\n", nil, "bad\n")
+		fake.setCheckerResult("1\n", "bad", "ok", executor.ExecutionResult{
+			Success: false, Verdict: contracts.VerdictRuntimeError, ReturnCode: 77, Stderr: "AddressSanitizer: heap-buffer-overflow",
+		})
+
+		report := fakeVerifier(fake).verifyProblemWithOptions(context.Background(), problem, VerifyOptions{Sanitize: true})
+		if !report.HasErrorFinding {
+			t.Fatalf("expected checker error finding, got clean report")
+		}
+		if !hasFinding(report, SeverityError, StageChecker, "checker.cpp") {
+			t.Fatalf("expected StageChecker error finding, got %+v", report.Findings)
+		}
+		if hasFinding(report, SeverityError, StageRejected, "rejected_bad.cpp") {
+			t.Fatalf("must not claim rejected_bad.cpp was accepted when checker crashed, got %+v", report.Findings)
+		}
+	})
 }

@@ -86,7 +86,8 @@ const (
 )
 
 type VerifyOptions struct {
-	Mode VerifyMode
+	Mode     VerifyMode
+	Sanitize bool
 }
 
 type testInput struct {
@@ -215,32 +216,38 @@ func (v verifier) compileAll(ctx context.Context, report *VerifyReport, problem 
 	files := []loader.CodeFile{}
 	if options.Mode != VerifyModeValidateInputs {
 		files = append(files, problem.CorrectCodes...)
-		files = append(files, problem.RejectedCodes...)
-	}
-	if problem.OutputOnly {
-		if options.Mode != VerifyModeValidateInputs && problem.Checker != nil {
+		if problem.Checker != nil {
 			files = append(files, *problem.Checker)
 		}
-	} else {
+	}
+	if !problem.OutputOnly {
 		files = append(files, problem.Generators...)
 		files = append(files, problem.Singlegens...)
 		if problem.Validator != nil {
 			files = append(files, *problem.Validator)
 		}
-		if options.Mode != VerifyModeValidateInputs && problem.Checker != nil {
-			files = append(files, *problem.Checker)
-		}
 	}
 
-	// Compile the selected source files.
 	out := compiledFiles{}
-	for _, file := range files {
-		result := v.compile(ctx, executor.Source{Code: file.Content, Language: file.Language})
-		if !result.Success {
-			report.AddFinding(SeverityError, StageCompile, file.Filename, nil, "compilation failed", result.Stdout, result.Stderr)
-			continue
+	compileFiles := func(codeFiles []loader.CodeFile, sanitize bool) {
+		for _, file := range codeFiles {
+			result := v.compile(ctx, executor.Source{
+				Code:     file.Content,
+				Language: file.Language,
+				Sanitize: sanitize,
+			})
+			if !result.Success {
+				report.AddFinding(SeverityError, StageCompile, file.Filename, nil, "compilation failed", result.Stdout, result.Stderr)
+				continue
+			}
+			out[file.Filename] = result.Program
 		}
-		out[file.Filename] = result.Program
+	}
+	compileFiles(files, options.Sanitize)
+	if options.Mode != VerifyModeValidateInputs {
+		// Rejected solutions always compile without sanitizers so they must still be caught
+		// under normal production flags rather than by an incidental sanitizer abort.
+		compileFiles(problem.RejectedCodes, false)
 	}
 	return out
 }

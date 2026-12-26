@@ -40,17 +40,34 @@ const (
 	minNativeVirtualMemoryMB = 64
 	// Bounds waiting on stdout/stderr pipes after process exit or cancellation
 	// (if an escaped descendant keeps pipes open, exec.ErrWaitDelay maps to RTE).
-	processWaitDelay = 500 * time.Millisecond
+	processWaitDelay       = 500 * time.Millisecond
+	sanitizeTimeMultiplier = 3
+	sanitizeMinStackMB     = 256
 )
 
 var (
 	cppCommonFlags = []string{"-O2", "-Wall", "-lm", "-I/opt/testlib", "-I/opt/boost", "-DONLINE_JUDGE", "-DBOJ"}
 	cCommonFlags   = []string{"-O2", "-Wall", "-lm", "-DONLINE_JUDGE", "-DBOJ"}
+	// Compile-time sanitizer flags for C/C++ verification passes (-D_GLIBCXX_ASSERTIONS is a no-op in C).
+	// Use exit code 77 (plus handle_abort=1 for _GLIBCXX_ASSERTIONS) so checker aborts never
+	// collide with testlib WA/PE (1/2) or SIGKILL (137).
+	sanitizeFlags = []string{
+		"-fsanitize=address,undefined",
+		"-fno-sanitize-recover=all",
+		"-D_GLIBCXX_ASSERTIONS",
+		"-fno-omit-frame-pointer",
+		"-g1",
+	}
+	sanitizerRunEnv = []string{
+		"ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:handle_abort=1:allocator_may_return_null=1:exitcode=77",
+		"UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1:exitcode=77",
+	}
 )
 
 type Source struct {
 	Code     string
 	Language contracts.Language
+	Sanitize bool
 }
 
 type Limits struct {
@@ -61,8 +78,9 @@ type Limits struct {
 }
 
 type CompiledProgram struct {
-	Dir      string
-	Language contracts.Language
+	Dir       string
+	Language  contracts.Language
+	Sanitized bool
 }
 
 type CompileResult struct {
@@ -199,19 +217,38 @@ func Compile(ctx context.Context, source Source) CompileResult {
 	if !ok {
 		return CompileResult{Success: false, Stderr: fmt.Sprintf("Invalid language: %s", source.Language)}
 	}
-	directory := GetCacheDirectory(source.Code, source.Language)
+	sanitized := source.Sanitize && isSanitizableLanguage(source.Language)
+	directory := cacheDirectoryForSource(source.Code, source.Language, sanitized)
 	if _, err := os.Stat(directory); err == nil {
-		return compileSuccess(source, directory)
+		return compileSuccess(source, directory, sanitized)
 	}
-	return compileCode(ctx, source, directory, spec)
+	return compileCode(ctx, source, directory, spec, sanitized)
 }
 
 func GetCacheDirectory(code string, lang contracts.Language) string {
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%q:%q", code, lang)))
+	return cacheDirectoryForSource(code, lang, false)
+}
+
+func cacheDirectoryForSource(code string, lang contracts.Language, sanitized bool) string {
+	key := fmt.Sprintf("%q:%q", code, lang)
+	if sanitized {
+		key = "sanitize:" + key
+	}
+	sum := sha256.Sum256([]byte(key))
 	return filepath.Join("/tmp/compile", hex.EncodeToString(sum[:]))
 }
 
-func compileCode(ctx context.Context, source Source, workDir string, spec languageSpec) CompileResult {
+func isSanitizableLanguage(lang contracts.Language) bool {
+	switch lang {
+	case contracts.LanguageCpp23, contracts.LanguageCpp20, contracts.LanguageCpp17, contracts.LanguageCpp14,
+		contracts.LanguageC11, contracts.LanguageC99:
+		return true
+	default:
+		return false
+	}
+}
+
+func compileCode(ctx context.Context, source Source, workDir string, spec languageSpec, sanitized bool) CompileResult {
 	if err := os.MkdirAll(workDir, 0o755); err != nil {
 		return CompileResult{Success: false, Stderr: err.Error()}
 	}
@@ -219,7 +256,11 @@ func compileCode(ctx context.Context, source Source, workDir string, spec langua
 	if err := os.WriteFile(sourcePath, []byte(source.Code), 0o644); err != nil {
 		return CompileResult{Success: false, Stderr: err.Error()}
 	}
-	for i, cmdArgs := range spec.CompileCmds {
+	for i, baseArgs := range spec.CompileCmds {
+		cmdArgs := append([]string{}, baseArgs...)
+		if sanitized {
+			cmdArgs = append(cmdArgs, sanitizeFlags...)
+		}
 		cmd := exec.CommandContext(ctx, cmdArgs[0], cmdArgs[1:]...)
 		cmd.Dir = workDir
 		cmd.Env = cleanChildEnv(nil)
@@ -234,7 +275,7 @@ func compileCode(ctx context.Context, source Source, workDir string, spec langua
 			return result
 		}
 	}
-	return compileSuccess(source, workDir)
+	return compileSuccess(source, workDir, sanitized)
 }
 
 func classifyCompileStep(stepIndex int, cmdArgs []string, err error, output processOutput) (CompileResult, bool) {
@@ -259,9 +300,18 @@ func classifyCompileStep(stepIndex int, cmdArgs []string, err error, output proc
 	}, true
 }
 
-func compileSuccess(source Source, directory string) CompileResult {
-	program := &CompiledProgram{Dir: directory, Language: source.Language}
+func compileSuccess(source Source, directory string, sanitized bool) CompileResult {
+	program := &CompiledProgram{Dir: directory, Language: source.Language, Sanitized: sanitized}
 	return CompileResult{Success: true, Program: program}
+}
+
+func EffectiveLimits(program CompiledProgram, requested Limits) Limits {
+	limits := normalizeLimits(requested)
+	if program.Sanitized {
+		limits.TimeSeconds *= sanitizeTimeMultiplier
+		limits.MemoryMB = max(limits.MemoryMB*2, sanitizeMinStackMB)
+	}
+	return limits
 }
 
 func Run(ctx context.Context, program CompiledProgram, inputData string, args []string, limits Limits) ExecutionResult {
@@ -273,7 +323,7 @@ func Run(ctx context.Context, program CompiledProgram, inputData string, args []
 		slog.Error("work_directory_missing", "work_dir", program.Dir, "err", err)
 		return ExecutionResult{Success: false, Verdict: contracts.VerdictInternalError, ReturnCode: -100}
 	}
-	limits = normalizeLimits(limits)
+	limits = EffectiveLimits(program, limits)
 
 	inputFilePath := ""
 	var stdinFile *os.File
@@ -324,14 +374,24 @@ func Run(ctx context.Context, program CompiledProgram, inputData string, args []
 		if inputFilePath != "" {
 			stdinPath = inputFilePath
 		}
-		virtualMemoryMB := virtualMemoryLimitMB(program.Language, limits.MemoryMB)
-		script := `mem="$1"; stdin_path="$2"; shift 2; ulimit -c 0; ulimit -v "$mem"; ulimit -s "$mem"; ulimit -u 0; exec "$@" < "$stdin_path"`
-		shellArgs := []string{"-lc", script, "bash", fmt.Sprintf("%d", virtualMemoryMB*1024), stdinPath}
+		stackKB := fmt.Sprintf("%d", virtualMemoryLimitMB(program.Language, limits.MemoryMB)*1024)
+		// ASan reserves multi-terabyte virtual shadow memory, so skip RLIMIT_AS (`ulimit -v`)
+		// for sanitized binaries while keeping core/stack/nproc caps and container RSS limits.
+		vmemKB := stackKB
+		if program.Sanitized {
+			vmemKB = "unlimited"
+		}
+		script := `vmem="$1"; stack="$2"; stdin_path="$3"; shift 3; ulimit -c 0; ulimit -v "$vmem"; ulimit -s "$stack"; ulimit -u 0; exec "$@" < "$stdin_path"`
+		shellArgs := []string{"-lc", script, "bash", vmemKB, stackKB, stdinPath}
 		shellArgs = append(shellArgs, command...)
 		cmd = exec.CommandContext(runCtx, "bash", shellArgs...)
 	}
 	cmd.Dir = program.Dir
-	cmd.Env = cleanChildEnv(spec.resolvedRunEnv(limits.MemoryMB))
+	runEnv := spec.resolvedRunEnv(limits.MemoryMB)
+	if program.Sanitized {
+		runEnv = append(runEnv, sanitizerRunEnv...)
+	}
+	cmd.Env = cleanChildEnv(runEnv)
 	// Run in its own process group so runCtx cancellation kills descendants too.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {

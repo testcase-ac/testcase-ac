@@ -20,6 +20,7 @@ func main() {
 	problemPath := flag.String("problem", "", "path to testcase/<type>/<id> problem directory")
 	jsonOutput := flag.Bool("json", false, "print JSON report")
 	validateInputs := flag.Bool("validate-inputs", false, "run case providers and validate produced inputs without output judging")
+	sanitize := flag.Bool("sanitize", false, "compile and run C/C++ code with ASan, UBSan, and libstdc++ assertions")
 	flag.Parse()
 
 	problemPaths := flag.Args()
@@ -34,7 +35,7 @@ func main() {
 	reports := make([]verify.VerifyReport, 0, len(problemPaths))
 	exitCode := 0
 	for _, path := range problemPaths {
-		report := verifyProblem(path, verifyOptions(*validateInputs))
+		report := verifyProblem(path, verifyOptions(*validateInputs, *sanitize))
 		if report.HasErrorFinding {
 			exitCode = 1
 		}
@@ -45,11 +46,12 @@ func main() {
 	os.Exit(exitCode)
 }
 
-func verifyOptions(validateInputs bool) verify.VerifyOptions {
+func verifyOptions(validateInputs, sanitize bool) verify.VerifyOptions {
+	options := verify.VerifyOptions{Sanitize: sanitize}
 	if validateInputs {
-		return verify.VerifyOptions{Mode: verify.VerifyModeValidateInputs}
+		options.Mode = verify.VerifyModeValidateInputs
 	}
-	return verify.VerifyOptions{}
+	return options
 }
 
 func verifyProblem(problemPath string, options verify.VerifyOptions) verify.VerifyReport {
