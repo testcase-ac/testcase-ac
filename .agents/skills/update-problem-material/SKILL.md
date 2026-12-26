@@ -5,25 +5,41 @@ description: Reproduce testcase.ac verdicts for supplied submissions and repair 
 
 # Update Problem Material
 
-Start with the repo problem path and one or more target submissions. Use the submission language when it is known.
+Start with the repo problem path and one or more target submissions.
+Goal: improve problem material so real judge bugs are caught reliably, without flagging solutions that would get Accepted there.
 
-0. Check `testcase/<type>/unsupported.yaml` (documented in `testcase/UNSUPPORTED.md`) before doing any work.
-   - If the problem ID is already listed, stop without editing files and report the recorded unsupported reason(s).
-   - If reading the problem statement reveals that the problem clearly belongs to one of the unsupported categories in `testcase/UNSUPPORTED.md`, stop without editing files and suggest adding it to `unsupported.yaml`.
-1. Run each submission against the current material with the problem's configured limits and the original selections when known. Record the verdict and check whether it is fair against the problem statement. Look for a valid failing input when a faulty submission gets through. When an intended correct submission is flagged, check the input and expected output independently. If the evidence is inconclusive, say so.
-2. If the material can explain an unfair verdict, make the smallest useful repair. Follow the [testcase selection guidance](../create-generator/references/generator-guide.md#choosing-testcases) when adding coverage.
-   - Prefer ordinary inputs or boundaries the problem explicitly requires.
-     - If a judge-accepted solution fails, try a more typical input.
-     - Hold cases that depend on unusual precision, formatting, or scale unless the statement, samples, or released tests support it.
-   - For a specific edge case, add a fixed testcase so it is covered every run. Prefer a small failing input that someone can trace by hand.
-   - Use a `generator_*` for a family of cases when varying the input tests different behavior. Randomly returning the same fixed example spends iterations without adding coverage.
-   - Use a deterministic `singlegen_*` when the failure needs a large input. Choose the smallest clear pattern that reliably reproduces it.
-     - Prefer Python for readability and to avoid C++ compile time, unless input generation is too slow.
-   - Patch `validator.cpp` or a `correct_*` solution when the statement or an independently checked case shows a defect.
-3. Verify the repair.
-   - Replay the target submissions and report their before/after verdicts.
+## References
+
+- [Input contract](../create-validator/references/input-contract-guide.md)
+- [Testcase selection](../create-generator/references/generator-guide.md#choosing-testcases)
+- [Checker guide](../create-checker/references/checker-guide.md) (when relevant)
+
+## Workflow
+
+1. Reproduce and assess.
+   - Replay the submission(s) against current material (using language and original selections when known).
+   - Skip coverage changes if current default material already catches the bug reliably (not just by rare random luck).
+   - For a batch, group submissions by root cause so shared gaps are fixed together.
+   - If a submission looks right but was flagged, check the failing input and expected output independently, and fix `validator.cpp`, `correct_*`, or `checker.cpp` if it caused a false flag.
+2. Decide whether to repair—and pick what best improves the material.
+   - Prefer ordinary inputs or boundaries the statement clearly requires.
+   - Stop and report without editing if catching the bug only works via:
+     - formatting, whitespace/empty input, precision/tie-breaking, or scale/workload not backed by the statement, samples, or released tests;
+     - runtime- or implementation-specific exploits (e.g., hash collisions, pivot-tuned quicksort) rather than genuine algorithmic flaws.
+   - If an existing `correct_*` or judge-accepted solution fails your candidate case, distinguish two possibilities:
+     - It depends on an unrepresentative or borderline edge above: try a more ordinary input, or stop and report.
+     - The input is ordinary or explicitly required (the solution is buggy or judge tests are weak): keep the case, and fix `correct_*` if it failed.
+   - Choose the artifact that fits the gap, and avoid bundling a risky case with a clean fix:
+     - **`generator_*`:** prefer updating a generator when small counterexamples expose a missing input property that is easy to generate without hurting variability.
+     - **Fixed testcase:** use when the counterexample is very specific (e.g., a minimum case) or awkward to generate without hurting variability; keep it small enough to trace by hand.
+     - **`singlegen_*`:** use when the failure needs a large input; pick a clear, reliable pattern (explicit max bounds are fine when references stay fast).
+       - Prefer Python over C++ unless generation itself is too slow.
+     - **`validator.cpp` / `correct_*` / `checker.cpp`:** patch only for a clear defect on an ordinary or explicitly required case.
+3. Verify.
+   - Replay target submissions (repeat runs for TLE/MLE) and any likely-correct batch submissions.
    - Run `./tests/verify/run_problems.sh <problem path>`.
-     - As a rule of thumb, aim for each reference to use at most 20% of its time limit on each newly added case.
-     - The judge may be slower. A case that is slow for the reference could time out a correct submission.
-   - Keep private submission source out of the repo.
-4. When the investigation produces a verified repair, commit the problem-material changes in the supplied worktree and return the commit SHA. If the existing material needs no change or the evidence is inconclusive, return that outcome without a commit.
+     - Aim for newly added cases to finish within 20% of the time limit on each reference.
+     - `testcase.ac` may be slower than the real judge (and other valid solutions may be slower than the reference), so tight cases can falsely TLE judge-Accepted code.
+   - If you widened `validator.cpp` or `generator_*`, check that `correct_*` handles the newly admitted corner cases.
+   - Don't commit supplied submission source into the repo.
+4. Commit verified changes (when working in a supplied worktree) and concisely report what was done and why.
