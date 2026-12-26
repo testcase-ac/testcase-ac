@@ -18,6 +18,8 @@ joke:
   - 12096
 scoring:
   - 3090
+textOnly:
+  - 27719
 platformSpecific:
   - 7287
 ```
@@ -34,6 +36,7 @@ May be supported in the future. Do not delete existing reference solutions, thou
 - `functionImplementation`: grader-linked function or class implementation without standalone stdin/stdout.
 - `twoStep`: multi-phase / encoder-decoder execution.
 - `scoring`: partial-score or heuristic optimization without a crisp pass/fail contract (exact-optimum problems that can use `checker.cpp` do not belong here).
+- `textOnly`: judge only accepts static plain-text answer submissions (e.g., Text-only or downloadable-dataset tasks) rather than executable stdin/stdout programs. Self-contained executable no-input problems use `outputOnly: true` and do not belong here.
 
 ### Permanently out of scope — delete existing sources
 

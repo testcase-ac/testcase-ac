@@ -25,6 +25,7 @@ const (
 	UnsupportedReasonTwoStep                UnsupportedReason = "twoStep"
 	UnsupportedReasonJoke                   UnsupportedReason = "joke"
 	UnsupportedReasonScoring                UnsupportedReason = "scoring"
+	UnsupportedReasonTextOnly               UnsupportedReason = "textOnly"
 	UnsupportedReasonPlatformSpecific       UnsupportedReason = "platformSpecific"
 )
 
@@ -34,6 +35,7 @@ var unsupportedReasonOrder = []UnsupportedReason{
 	UnsupportedReasonTwoStep,
 	UnsupportedReasonJoke,
 	UnsupportedReasonScoring,
+	UnsupportedReasonTextOnly,
 	UnsupportedReasonPlatformSpecific,
 }
 

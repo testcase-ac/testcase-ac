@@ -21,6 +21,8 @@ joke:
   - 12096
   - 23043
 scoring: []
+textOnly:
+  - 27719
 platformSpecific:
   - 7287
 `,
@@ -42,6 +44,9 @@ platformSpecific:
 	}
 	if got, want := registry.Reasons("19938"), []UnsupportedReason{UnsupportedReasonTwoStep}; !slices.Equal(got, want) {
 		t.Fatalf("Reasons(19938) = %v, want %v", got, want)
+	}
+	if got, want := registry.Reasons("27719"), []UnsupportedReason{UnsupportedReasonTextOnly}; !slices.Equal(got, want) {
+		t.Fatalf("Reasons(27719) = %v, want %v", got, want)
 	}
 	if got, want := registry.Reasons("7287"), []UnsupportedReason{UnsupportedReasonPlatformSpecific}; !slices.Equal(got, want) {
 		t.Fatalf("Reasons(7287) = %v, want %v", got, want)
