@@ -23,9 +23,7 @@ const (
 	MaxGeneratedTestcaseBytes  = 32 * bytesPerMiB
 	MaxStressEventPayloadBytes = 5 * bytesPerMiB
 	generatorTimeoutSeconds    = 2
-	// BOJ 25687's max case checks two 30,890,896-byte outputs and measured about 3s in the Docker runtime.
-	helperTimeoutSeconds = 5
-	helperMemoryMB       = 1024
+	helperMemoryMB             = 1024
 )
 
 type Severity string
@@ -364,7 +362,7 @@ func generatorLimits() executor.Limits {
 }
 
 func helperLimits() executor.Limits {
-	return executor.Limits{TimeSeconds: helperTimeoutSeconds, MemoryMB: helperMemoryMB}
+	return executor.HelperLimits()
 }
 
 func validGeneratedSize(report *VerifyReport, stage Stage, filename string, seed *int, output string) bool {

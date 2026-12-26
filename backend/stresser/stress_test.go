@@ -485,7 +485,8 @@ func TestOperationStressSurfaceRuntimeErrorVerdict(t *testing.T) {
 }
 
 func TestOperationStressCheckerMismatch(t *testing.T) {
-	result, err := fakeStresser(newFakeRuntime()).operationStress(contracts.StressEvent{
+	fake := newFakeRuntime()
+	result, err := fakeStresser(fake).operationStress(contracts.StressEvent{
 		Operation:          contracts.OperationStress,
 		TargetCode:         "wrong-output",
 		TargetCodeLang:     contracts.LanguageCpp23,
@@ -526,6 +527,14 @@ func TestOperationStressCheckerMismatch(t *testing.T) {
 	}
 	if !foundCheckerOutput {
 		t.Fatalf("expected checker output in at least one counterexample: %+v", result.WrongCases)
+	}
+	if len(fake.checkerLimits) != 3 {
+		t.Fatalf("len(checkerLimits) = %d, want 3", len(fake.checkerLimits))
+	}
+	for i, limits := range fake.checkerLimits {
+		if limits != executor.HelperLimits() {
+			t.Fatalf("checkerLimits[%d] = %+v, want %+v", i, limits, executor.HelperLimits())
+		}
 	}
 }
 
@@ -918,6 +927,7 @@ type fakeRuntime struct {
 	compileFailures map[string]executor.CompileResult
 	runDelay        time.Duration
 	runInputs       map[string][]string
+	checkerLimits   []executor.Limits
 }
 
 func newFakeRuntime() *fakeRuntime {
@@ -991,7 +1001,8 @@ func (f *fakeRuntime) run(ctx context.Context, program executor.CompiledProgram,
 	return accepted(program.Dir + "\n")
 }
 
-func (f *fakeRuntime) runChecker(_ context.Context, _ executor.CompiledProgram, input, participant, jury string, _ executor.Limits) executor.ExecutionResult {
+func (f *fakeRuntime) runChecker(_ context.Context, _ executor.CompiledProgram, input, participant, jury string, limits executor.Limits) executor.ExecutionResult {
+	f.checkerLimits = append(f.checkerLimits, limits)
 	if util.CompareOutput(participant, jury) {
 		return executor.ExecutionResult{Success: true, Verdict: contracts.VerdictAccepted, ReturnCode: 0}
 	}

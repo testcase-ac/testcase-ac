@@ -120,7 +120,7 @@ func (s stresser) operationStress(event contracts.StressEvent, progress func(con
 			stressCtx,
 			normalized.CheckerCode,
 			contracts.LanguageCpp23,
-			executor.Limits{TimeSeconds: 2, MemoryMB: 1024},
+			executor.HelperLimits(),
 			contracts.ErrorTypeCheckerCompilationFailed,
 		)
 		if err != nil {

@@ -212,6 +212,12 @@ func DefaultRunLimits() Limits {
 	return Limits{TimeSeconds: 2, MemoryMB: 1024, StdoutBytes: MaxRunStdoutBytes, StderrBytes: MaxRunStderrBytes}
 }
 
+// HelperLimits returns the shared limits for validators and checkers.
+// BOJ 25687's max case checks two 30,890,896-byte outputs and measured about 3s in the Docker runtime.
+func HelperLimits() Limits {
+	return Limits{TimeSeconds: 5, MemoryMB: 1024}
+}
+
 func Compile(ctx context.Context, source Source) CompileResult {
 	spec, ok := languages[source.Language]
 	if !ok {
