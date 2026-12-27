@@ -8,14 +8,14 @@ int main() {
 		x *= 10000000;
 		int n;
 		cin >> n;
-		int arr[n];
+		vector<int> arr(n);
 		for(int i=0; i<n; i++) {
 			cin >> arr[i];
 		}
-		sort(arr,arr+n);
+		sort(arr.begin(),arr.end());
 		int ok = 0;
 		for(int i=0; i<n; i++) {
-			if(binary_search(arr+i+1, arr+n, x-arr[i])) {
+			if(binary_search(arr.begin()+i+1, arr.end(), x-arr[i])) {
 				ok = arr[i];
 				break;
 			}

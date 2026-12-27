@@ -3,8 +3,7 @@
 using namespace std;
 bool f=0;
 ll mul(ll a,ll b,ll m) {
-	ll r=a*b-m*(ll)(1.L/m*a*b);
-	return r+m*(r<0)-m*(r>=m);
+	return (ll)((__int128)a*b%m);
 }
 ll p;
 pair<ll,ll> fib(ll n,ll m){
@@ -91,7 +90,7 @@ int main() {
             fib.push_back((__int128)fib[i-1]*p+fib[i-2]);
             if(fib[i]>=mod/10) break;
         } ll lim=0;
-        for(int i=0;;i++) if(fib[i]+1>=fib.size()) {lim=i;break;}
+        for(int i=0;i<(int)fib.size();i++) if(fib[i]+1>=fib.size()) {lim=i;break;}
         for(ll i:r) {
             f=0;
             ll j=i%LL[k];

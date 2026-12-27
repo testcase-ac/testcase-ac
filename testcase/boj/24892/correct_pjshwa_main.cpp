@@ -22,30 +22,30 @@ ll lpow(ll x, ll y, ll m) {
 
 struct Fraction {
   ll p, q;
-  Fraction(ll a, ll b) : p(a), q(b) {
-    ll g = __gcd(a, b);
-    p = a / g;
-    q = b / g;
+  Fraction(__int128 a, __int128 b) {
+    __int128 g = __gcd(a, b);
+    p = (ll)(a / g);
+    q = (ll)(b / g);
   }
   Fraction() : Fraction(0, 1) {}
   Fraction(ll x) : Fraction(x, 1) {}
   Fraction operator +(Fraction x) {
-    return Fraction(p*x.q + q*x.p, q*x.q);
+    return Fraction((__int128)p*x.q + (__int128)q*x.p, (__int128)q*x.q);
   }
   Fraction operator -(Fraction x) {
-    return Fraction(p*x.q - q*x.p, q*x.q);
+    return Fraction((__int128)p*x.q - (__int128)q*x.p, (__int128)q*x.q);
   }
   Fraction operator *(Fraction x) {
-    return Fraction(p*x.p, q*x.q);
+    return Fraction((__int128)p*x.p, (__int128)q*x.q);
   }
   Fraction operator /(Fraction x) {
-    return Fraction(p*x.q, q*x.p);
+    return Fraction((__int128)p*x.q, (__int128)q*x.p);
   }
   Fraction operator *(ll x) {
-    return Fraction(p*x, q);
+    return Fraction((__int128)p*x, q);
   }
   Fraction operator /(ll x) {
-    return Fraction(p, q*x);
+    return Fraction(p, (__int128)q*x);
   }
   bool operator <(Fraction &x) {
     return p*x.q < x.p*q;
@@ -86,7 +86,7 @@ void solve() {
   }
   ans = (ans / 2).abs();
 
-  cout << ans.p * lpow(ans.q, MOD - 2, MOD) % MOD << '\n';
+  cout << (ans.p % MOD) * lpow(ans.q, MOD - 2, MOD) % MOD << '\n';
 }
 
 int main() {

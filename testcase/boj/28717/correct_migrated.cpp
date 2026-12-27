@@ -3,8 +3,7 @@
 using namespace std;
 ll mul(ll a,ll b,ll m) {
     a%=m;b%=m;
-	ll r=a*b-m*(ll)(1.L/m*a*b);
-	return r+m*(r<0)-m*(r>=m);
+	return (ll)((__int128)a*b%m);
 }
 ll pw(ll x,ll y,ll m) {
     x%=m;
@@ -34,10 +33,10 @@ bool isprime(ll n) {
 ll bgcd(ll a,ll b) {
     if(!a) return b;
     if(!b) return a;
-    int s=__builtin_ctz(a|b);
-    a>>=__builtin_ctz(a);
+    int s=__builtin_ctzll(a|b);
+    a>>=__builtin_ctzll(a);
     do {
-        b>>=__builtin_ctz(b);
+        b>>=__builtin_ctzll(b);
         if(a>b) {
             ll t=b;
             b=a;a=t;

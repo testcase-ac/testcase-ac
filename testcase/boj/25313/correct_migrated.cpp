@@ -121,7 +121,7 @@ int main() {
     int r,c,n,m,s;
     cin>>r>>c>>n>>m>>s;
     s--;
-    int a[n],b[n],t[n],x[m],y[m];
+    vector<int> a(n),b(n),t(n),x(m),y(m);
     for(int i=0;i<n;i++) cin>>a[i];
     for(int i=0;i<n;i++) cin>>b[i];
     for(int i=0;i<n;i++) cin>>t[i];

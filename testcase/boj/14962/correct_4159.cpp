@@ -47,6 +47,7 @@ int32_t main() {
         for(int c=0; c<P; c++) {
             if(dp[c][t][airport[c]] >= inf) {
                 ok = 0;
+                break;
             }
             cur += dp[c][t][airport[c]];
         }

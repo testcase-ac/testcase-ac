@@ -98,7 +98,7 @@ void solve(){
 	}
 	lint ret = 1e18;
 	for(auto &x : yaksu){
-		if(x * x * x > n) break;
+		if(x > n / x || x * x > n / x) break;
 		int breaks = (int)sqrt(n / x);
 		auto ptr = upper_bound(all(yaksu), (int)sqrt(n / x));
 		while(ptr != yaksu.begin()){

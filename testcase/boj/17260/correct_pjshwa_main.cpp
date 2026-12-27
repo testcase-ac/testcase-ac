@@ -14,13 +14,15 @@ vector<int> graph[MAX + 1];
 ll cdist[MAX + 1];
 int K;
 
-void dfs(int v, ll add) {
+void dfs(int v, ll add, int p = 0) {
   cdist[v] = add;
+  if (add > 1000000 || (v != K && add <= 0)) return;
 
   for (int u : graph[v]) {
+    if (u == p) continue;
     ll chgt = H[v] + add;
     ll ndist = 2 * (chgt - H[u]);
-    if (cdist[u] > ndist) dfs(u, ndist);
+    if (cdist[u] > ndist) dfs(u, ndist, v);
   }
 }
 

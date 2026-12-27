@@ -14,8 +14,8 @@ ll lpow(ll x, ll y, ll m) {
   ll r = 1;
   x %= m;
   while (y) {
-    if (y & 1) r = (r * x) % m;
-    x = (x * x) % m;
+    if (y & 1) r = (__int128)r * x % m;
+    x = (__int128)x * x % m;
     y >>= 1;
   }
   return r;

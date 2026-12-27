@@ -25,7 +25,7 @@ void solve() {
   C /= g, M /= g, D /= g;
   auto [X, Y] = ext_gcd(C, M);
   if (X < 0) X += M;
-  cout << (X * D) % M << '\n';
+  cout << (ll)((__int128)X * D % M) << '\n';
 }
 
 int main() {

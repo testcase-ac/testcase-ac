@@ -19,7 +19,10 @@ ll fcount(ll k) {
 
 ll h(ll x) {
   ll dn = fcount(x), res = 1;
-  for (int i = 0; i < dn; i++) res *= x;
+  for (int i = 0; i < dn; i++) {
+    if (res > (ll)1e18 / x) return -1;
+    res *= x;
+  }
   return res;
 }
 

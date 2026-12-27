@@ -1,6 +1,6 @@
 #include <bits/stdc++.h>
 using namespace std;
-using ll = long long;
+using ll = unsigned long long;
 
 const int MAX = 100;
 ll dp[MAX][2 * MAX + 1];

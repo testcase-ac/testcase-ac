@@ -3,8 +3,7 @@
 using namespace std;
 int n;
 ll mul(ll a,ll b,ll m) {
-	ll r=a*b-m*(ll)(1.L/m*a*b);
-	return r+m*(r<0)-m*(r>=m);
+	return (ll)((__int128)a*b%m);
 }
 ll pw(ll a,ll n,ll m) {
     ll r=1;

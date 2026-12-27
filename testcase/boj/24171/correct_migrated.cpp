@@ -1,14 +1,14 @@
 #include <stdio.h>
 
 typedef struct {
-    long long a,b,c,d;
+    __int128 a,b,c,d;
 } frac;
 
 typedef struct {
     frac f0,f1;
 } comp;
 
-long long gcd(long long a,long long b){
+__int128 gcd(__int128 a,__int128 b){
     if(a<0)a=-a;
     if(b<0)b=-b;
     if(!b) return a;
@@ -22,7 +22,7 @@ frac fplus(frac x,frac y){
     r.c=x.c*y.a + x.a*y.c;
     r.d=x.d?x.d:y.d;
 
-    long long g=gcd(gcd(r.a,r.b),r.c);
+    __int128 g=gcd(gcd(r.a,r.b),r.c);
     if(g>1){
         r.a/=g; r.b/=g; r.c/=g;
     }
@@ -65,7 +65,7 @@ frac fmult(frac x,frac y){
         r.d=x.d;
     }
 
-    long long g=gcd(gcd(r.a,r.b),r.c);
+    __int128 g=gcd(gcd(r.a,r.b),r.c);
     if(g>1){
         r.a/=g; r.b/=g; r.c/=g;
     }
@@ -96,12 +96,12 @@ comp cmult(comp x,comp y){
 }
 
 comp cinv(comp x){
-    long long d=x.f0.d?x.f0.d:x.f1.d;
+    __int128 d=x.f0.d?x.f0.d:x.f1.d;
 
-    long long p=(x.f1.a*x.f1.a*x.f0.b*x.f0.b)+(x.f0.a*x.f0.a*x.f1.b*x.f1.b);
+    __int128 p=(x.f1.a*x.f1.a*x.f0.b*x.f0.b)+(x.f0.a*x.f0.a*x.f1.b*x.f1.b);
     p+=d*((x.f1.a*x.f1.a*x.f0.c*x.f0.c)+(x.f0.a*x.f0.a*x.f1.c*x.f1.c));
 
-    long long q=2*(x.f1.a*x.f1.a*x.f0.b*x.f0.c + x.f0.a*x.f0.a*x.f1.b*x.f1.c);
+    __int128 q=2*(x.f1.a*x.f1.a*x.f0.b*x.f0.c + x.f0.a*x.f0.a*x.f1.b*x.f1.c);
 
     comp r={{p*p-d*q*q,x.f0.a*x.f1.a,0,0},{1,0,0,0}};
     comp t={{1,p,-q,d},{1,0,0,0}};
@@ -119,17 +119,23 @@ comp cdiv(comp x,comp y){
 }
 
 void printcomp(comp x){
-    printf("%lld %lld %lld %lld ",x.f0.a,x.f0.b,x.f0.c,x.f0.d);
-    printf("%lld %lld %lld %lld\n",x.f1.a,x.f1.b,x.f1.c,x.f1.d);
+    printf("%lld %lld %lld %lld ",(long long)x.f0.a,(long long)x.f0.b,(long long)x.f0.c,(long long)x.f0.d);
+    printf("%lld %lld %lld %lld\n",(long long)x.f1.a,(long long)x.f1.b,(long long)x.f1.c,(long long)x.f1.d);
+}
+
+frac readfrac(){
+    long long a,b,c,d;
+    scanf("%lld %lld %lld %lld",&a,&b,&c,&d);
+    return {a,b,c,d};
 }
 
 int main(){
     comp x,y;
 
-    scanf("%lld %lld %lld %lld",&x.f0.a,&x.f0.b,&x.f0.c,&x.f0.d);
-    scanf("%lld %lld %lld %lld",&x.f1.a,&x.f1.b,&x.f1.c,&x.f1.d);
-    scanf("%lld %lld %lld %lld",&y.f0.a,&y.f0.b,&y.f0.c,&y.f0.d);
-    scanf("%lld %lld %lld %lld",&y.f1.a,&y.f1.b,&y.f1.c,&y.f1.d);
+    x.f0=readfrac();
+    x.f1=readfrac();
+    y.f0=readfrac();
+    y.f1=readfrac();
 
     printcomp(cplus(x,y));
     printcomp(cplus(x,crev(y)));

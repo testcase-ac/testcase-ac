@@ -351,7 +351,10 @@ int main() {
 
     Polynomial f(-1);
     std::vector<ll> powers;
-    for (ll m = n, a = 1; m; m /= P, a *= P) f.a.push_back(m % P), powers.push_back(a);
+    for (ll m = n, a = 1; m; ) {
+        f.a.push_back(m % P), powers.push_back(a);
+        if (m /= P) a *= P;
+    }
 
     auto fun = [&](ll p, ll k) -> MInt {
         return MInt(p) * (MInt(p).pow(2 * k) - 1) / MInt(p + 1) + 1;

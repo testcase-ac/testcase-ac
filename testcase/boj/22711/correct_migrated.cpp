@@ -6,7 +6,7 @@ pair<ll,ll> pell(ll d) {
 	ll m=0,c=1,a=a0;
 	ll p0=1,p1=a,q0=0,q1=1;
 	if(a0*a0==d) return {0,0};
-	while(p1*p1-d*q1*q1!=1) {
+	while((__int128)p1*p1-(__int128)d*q1*q1!=1) {
 		m=c*a-m;
 		c=(d-m*m)/c;
 		a=(a0+m)/c;
