@@ -184,8 +184,8 @@ int main(int argc, char* argv[]) {
 
     map<Point, int> farmsAt;
     for (int i = 1; i <= n; ++i) {
-        ensuref(farmsAt.insert({pos[i], i}).second,
-                "farms %d and %d occupy the same point", farmsAt[pos[i]], i);
+        auto [it, inserted] = farmsAt.insert({pos[i], i});
+        ensuref(inserted, "farms %d and %d occupy the same point", it->second, i);
     }
 
     map<long long, vector<Interval>> horizontalByY;

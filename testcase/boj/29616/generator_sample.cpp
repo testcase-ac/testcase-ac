@@ -42,7 +42,6 @@ vector<int> sparseComposition(int n, int total) {
 }
 
 vector<int> steppedComposition(int n, int total) {
-    int divisor = 1;
     vector<int> divisors;
     for (int d = 1; d * d <= total; ++d) {
         if (total % d != 0) {
@@ -53,7 +52,7 @@ vector<int> steppedComposition(int n, int total) {
             divisors.push_back(total / d);
         }
     }
-    divisor = rnd.any(divisors);
+    int divisor = rnd.any(divisors);
 
     vector<int> units = randomComposition(n, total / divisor);
     for (int& value : units) {
@@ -95,6 +94,95 @@ vector<int> makeRow(int n, int total, int mode) {
     return nearlyUniformComposition(n, total);
 }
 
+vector<int> makeCurrentRow(int n, int total, int mode, const vector<int>& previous) {
+    vector<int> required;
+    vector<int> optional;
+    for (int i = 0; i < n; ++i) {
+        if (previous[i] > 0) {
+            required.push_back(i);
+        } else {
+            optional.push_back(i);
+        }
+    }
+    int reqCount = (int)required.size();
+
+    if (mode == 0) {
+        vector<int> values = randomComposition(n, total - reqCount);
+        for (int idx : required) {
+            ++values[idx];
+        }
+        return values;
+    }
+    if (mode == 1) {
+        vector<int> values(n, 0);
+        int extraUsed = rnd.next(0, (int)optional.size());
+        shuffle(optional.begin(), optional.end());
+        vector<int> active = required;
+        for (int i = 0; i < extraUsed; ++i) {
+            active.push_back(optional[i]);
+        }
+        vector<int> parts = randomComposition((int)active.size(), total - reqCount);
+        for (int i = 0; i < (int)active.size(); ++i) {
+            values[active[i]] = parts[i];
+        }
+        for (int idx : required) {
+            ++values[idx];
+        }
+        return values;
+    }
+    if (mode == 2) {
+        vector<int> divisors;
+        for (int d = 1; d * d <= total; ++d) {
+            if (total % d != 0) {
+                continue;
+            }
+            if (total / d >= reqCount) {
+                divisors.push_back(d);
+            }
+            if (d * d != total && d >= reqCount) {
+                divisors.push_back(total / d);
+            }
+        }
+        int divisor = rnd.any(divisors);
+        int unitsTotal = total / divisor;
+        vector<int> units = randomComposition(n, unitsTotal - reqCount);
+        for (int idx : required) {
+            ++units[idx];
+        }
+        for (int& value : units) {
+            value *= divisor;
+        }
+        return units;
+    }
+
+    int rem = total - reqCount;
+    vector<int> values(n, rem / n);
+    int extra = rem % n;
+    vector<int> order(n);
+    for (int i = 0; i < n; ++i) {
+        order[i] = i;
+    }
+    shuffle(order.begin(), order.end());
+    for (int i = 0; i < extra; ++i) {
+        ++values[order[i]];
+    }
+    for (int idx : required) {
+        ++values[idx];
+    }
+
+    int moves = rnd.next(0, min(rem, n * 4));
+    for (int i = 0; i < moves; ++i) {
+        int from = rnd.next(0, n - 1);
+        int to = rnd.next(0, n - 1);
+        int minAllowed = previous[from] > 0 ? 1 : 0;
+        if (values[from] > minAllowed) {
+            --values[from];
+            ++values[to];
+        }
+    }
+    return values;
+}
+
 int main(int argc, char* argv[]) {
     registerGen(argc, argv, 1);
 
@@ -121,7 +209,7 @@ int main(int argc, char* argv[]) {
     int previousMode = rnd.next(0, 3);
     int currentMode = rnd.next(0, 3);
     vector<int> previous = makeRow(n, total, previousMode);
-    vector<int> current = makeRow(n, total, currentMode);
+    vector<int> current = makeCurrentRow(n, total, currentMode, previous);
 
     println(n, p);
     println(previous);

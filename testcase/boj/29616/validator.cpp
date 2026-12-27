@@ -27,6 +27,13 @@ int main(int argc, char* argv[]) {
             "sum of previous values must be %d", total);
     ensuref(accumulate(current.begin(), current.end(), 0LL) == total,
             "sum of current values must be %d", total);
+    for (int i = 0; i < n; ++i) {
+        if (previous[i] > 0) {
+            ensuref(current[i] > 0,
+                    "candidate %d has positive previous percentage (%d) but zero current percentage",
+                    i + 1, previous[i]);
+        }
+    }
 
     inf.readEof();
 }

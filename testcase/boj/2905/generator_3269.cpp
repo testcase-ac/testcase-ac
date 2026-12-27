@@ -34,19 +34,27 @@ int main(int argc, char* argv[]) {
         }
     } else if (type == 3) {
         // valley shape (low in middle, high at ends)
-        double center = (N - 1) / 2.0;
-        double maxd = max(center, (double)(N - 1) - center);
-        for (int i = 0; i < N; i++) {
-            double frac = fabs(i - center) / maxd;
-            a[i] = 1 + int(frac * (maxh - 1) + 0.5);
+        if (N == 1) {
+            a[0] = rnd.next(1, maxh);
+        } else {
+            double center = (N - 1) / 2.0;
+            double maxd = max(center, (double)(N - 1) - center);
+            for (int i = 0; i < N; i++) {
+                double frac = fabs(i - center) / maxd;
+                a[i] = 1 + int(frac * (maxh - 1) + 0.5);
+            }
         }
     } else if (type == 4) {
         // peak shape (high in middle, low at ends)
-        double center = (N - 1) / 2.0;
-        double maxd = max(center, (double)(N - 1) - center);
-        for (int i = 0; i < N; i++) {
-            double frac = fabs(i - center) / maxd;
-            a[i] = 1 + int((1 - frac) * (maxh - 1) + 0.5);
+        if (N == 1) {
+            a[0] = rnd.next(1, maxh);
+        } else {
+            double center = (N - 1) / 2.0;
+            double maxd = max(center, (double)(N - 1) - center);
+            for (int i = 0; i < N; i++) {
+                double frac = fabs(i - center) / maxd;
+                a[i] = 1 + int((1 - frac) * (maxh - 1) + 0.5);
+            }
         }
     } else {
         // constant
