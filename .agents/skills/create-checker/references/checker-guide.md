@@ -33,7 +33,7 @@ Prefer bounded reads with names for participant-controlled data:
 
 ```cpp
 int k = ouf.readInt(0, n, "answer length");
-int v = ouf.readInt(1, n, format("answer[%d]", i + 1).c_str());
+int v = ouf.readInt(1, n, "answer_i");
 ```
 
 ## Jury Baseline
@@ -74,7 +74,7 @@ Answer readAns(InStream& stream) {
     vector<int> path(len);
     vector<int> used(n + 1, 0);
     for (int i = 0; i < len; ++i) {
-        path[i] = stream.readInt(1, n, format("path[%d]", i + 1).c_str());
+        path[i] = stream.readInt(1, n, "path_i");
         if (used[path[i]]) {
             stream.quitf(_wa, "vertex %d is repeated", path[i]);
         }
@@ -185,4 +185,6 @@ int main(int argc, char* argv[]) {
 ## Checker Efficiency
 
 - Design for the maximum valid output size, and aim for worst-case checker runtime under a few seconds.
+- Always read through testlib's `InStream` APIs (`inf`, `ouf`, `ans`) rather than bypassing them with raw `fopen`/`fread`/`cin` or `stream.close()`, so testlib's BOM handling, `_dirt` EOF checks, and stream internals stay intact.
+- In large read loops, pass a constant field name (or omit it) or use `readInts`/`readLongs` instead of calling `format(...)` per element.
 - Avoid per-node traversals, all-pairs checks, or repeated scans unless the statement bounds make the total work safe.

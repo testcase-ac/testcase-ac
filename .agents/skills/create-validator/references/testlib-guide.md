@@ -92,6 +92,8 @@ Important limitations:
 
 ## Common Pitfalls
 
+- Always read through `inf` (`readInt`, `readInts`, `readToken`, etc.) rather than raw `stdin`/`fread`/`cin`; testlib relies on `inf` for strict spacing/EOL validation, line tracking, bounds metadata, and `readEof()`.
+- Avoid dynamic `format(...)` variable names inside loops (for example `inf.readInt(L, R, format("a[%d]", i).c_str())`): in strict mode, each distinct name creates a separate entry in testlib's validator tracking maps. Use a constant name (`"a_i"`) or `readInts`/`readLongs`.
 - Passing one argument to `readToken` or `readLine` treats it as a regex, not as a field name.
   - Bad: `inf.readToken("token");`
   - Good: `inf.readToken("[^]+", "token");`
