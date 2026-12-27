@@ -28,9 +28,11 @@ int main(int argc, char* argv[]) {
         p[i] = inf.readInt(1, 1000, "p_i");
         // CHECK: The statement says p_i are given in ascending order and are
         // stick types, so duplicate lengths are rejected as not being distinct types.
-        ensuref(i == 0 || p[i - 1] < p[i],
-                "p_i must be strictly increasing: p[%d]=%d, p[%d]=%d",
-                i, p[i - 1], i + 1, p[i]);
+        if (i > 0) {
+            ensuref(p[i - 1] < p[i],
+                    "p_i must be strictly increasing: p[%d]=%d, p[%d]=%d",
+                    i, p[i - 1], i + 1, p[i]);
+        }
     }
     inf.readEoln();
 

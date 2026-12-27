@@ -32,7 +32,8 @@ static void placeLetters(vector<string>& grid, const string& letters) {
     }
     shuffle(cells.begin(), cells.end());
 
-    for (int i = 0; i < (int)letters.size(); ++i) {
+    int count = min((int)letters.size(), (int)cells.size());
+    for (int i = 0; i < count; ++i) {
         grid[cells[i].first][cells[i].second] = letters[i];
     }
 }
@@ -94,7 +95,7 @@ static vector<string> makeTightCluster() {
         grid[cells[i].first][cells[i].second] = letters[i];
     }
 
-    int extras = rnd.next(0, 10);
+    int extras = rnd.next(0, min(10, h * w));
     string noise;
     for (int i = 0; i < extras; ++i) {
         noise += rnd.any(kNeedles);
@@ -123,7 +124,7 @@ static vector<string> makeScattered() {
         grid[anchors[i].first][anchors[i].second] = letters[i];
     }
 
-    int extras = rnd.next(0, 18);
+    int extras = rnd.next(0, min(18, h * w));
     string noise;
     for (int i = 0; i < extras; ++i) {
         noise += rnd.any(kNeedles);

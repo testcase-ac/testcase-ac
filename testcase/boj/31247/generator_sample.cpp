@@ -45,7 +45,8 @@ ll randomNForK(ll k) {
         return clampValue(p + rnd.next(-3LL, 3LL));
     }
     if (mode == 4) {
-        ll scale = rnd.next(1LL, 20LL);
+        ll maxScale = max(1LL, min(20LL, MAX_VALUE / p));
+        ll scale = rnd.next(1LL, maxScale);
         return clampValue(p * scale + rnd.next(-5LL, 5LL));
     }
 

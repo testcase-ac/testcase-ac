@@ -106,11 +106,13 @@ int main(int argc, char* argv[]) {
 
         auto key = make_tuple(a, b, c);
         sameLines[key].push_back(i);
-        ensuref(sameLines[key].size() < 3,
-                "lines %d, %d, and %d are identical",
-                sameLines[key][0] + 1,
-                sameLines[key][1] + 1,
-                sameLines[key][2] + 1);
+        if (sameLines[key].size() >= 3) {
+            quitf(_fail,
+                  "lines %d, %d, and %d are identical",
+                  sameLines[key][0] + 1,
+                  sameLines[key][1] + 1,
+                  sameLines[key][2] + 1);
+        }
     }
 
     vector<vector<int>> groups;

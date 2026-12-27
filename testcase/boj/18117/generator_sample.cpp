@@ -37,7 +37,9 @@ int main(int argc, char* argv[]) {
             n = rnd.next(1, 30);
         } else if (mode == 1) {
             b = randomPowerProduct();
-            a = rnd.next(1LL, min(MAX_VALUE, b * rnd.next(1LL, 20LL)));
+            long long mult = rnd.next(1LL, 20LL);
+            long long upper = b > MAX_VALUE / mult ? MAX_VALUE : b * mult;
+            a = rnd.next(1LL, upper);
             pos = rnd.next(1LL, 80LL);
             n = rnd.next(1, 40);
         } else if (mode == 2) {

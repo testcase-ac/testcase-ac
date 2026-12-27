@@ -6,6 +6,9 @@
 using namespace std;
 
 vector<int> sortedPrefixSubset(int n, bool forceZero) {
+    if (n == 10) {
+        forceZero = true;
+    }
     vector<int> digits;
     for (int d = 0; d <= 9; ++d) {
         if (d == 0 && !forceZero) continue;
@@ -74,7 +77,7 @@ int main(int argc, char* argv[]) {
         n = rnd.next(1, 10);
         m = rnd.next(1, 100);
         k = rnd.next(2, 1000);
-        digits = sortedPrefixSubset(n, rnd.next(3) != 0);
+        digits = sortedPrefixSubset(n, n == 10 || rnd.next(3) != 0);
     }
 
     println(n, m, k);

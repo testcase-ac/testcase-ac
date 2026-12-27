@@ -39,7 +39,9 @@ int main(int argc, char* argv[]) {
         gap = rnd.next(1, 5);
         start = 1000000000LL - gap * n - rnd.next(0, 20);
     } else {
-        gap = rnd.next(1000000LL, 10000000LL);
+        long long maxGap = min(10000000LL, 1000000000LL / n);
+        long long minGap = min(1000000LL, maxGap);
+        gap = rnd.next(minGap, maxGap);
         start = rnd.next(0LL, 1000000000LL - gap * n);
     }
 
@@ -71,7 +73,7 @@ int main(int argc, char* argv[]) {
         candidates.push_back(rnd.next(values.back() + 1, 1000000000LL));
     }
     for (int tries = 0; tries < 20; ++tries) {
-        int pos = rnd.next(0, n - 1);
+        int pos = rnd.next(0, n - 2);
         long long lo = values[pos] + 1;
         long long hi = values[pos + 1] - 1;
         if (lo <= hi) {

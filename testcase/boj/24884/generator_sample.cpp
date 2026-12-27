@@ -19,6 +19,7 @@ int main(int argc, char* argv[]) {
         w = 0;
         t = rnd.next(1, 11);
         k = 1;
+        f.assign(n, 0);
         f[0] = rnd.any(vector<int>{0, 1, 2, 3, 50, rnd.next(0, 50)});
     } else if (mode == 1) {
         n = 6;
@@ -39,6 +40,7 @@ int main(int argc, char* argv[]) {
         w = rnd.next(0, n - 1);
         t = rnd.next(1, 11);
         k = rnd.next(1, n);
+        f.assign(n, 0);
         int lo = rnd.next(35, 50);
         for (int i = 0; i < n; ++i) f[i] = rnd.next(lo, 50);
     } else if (mode == 4) {
@@ -46,6 +48,7 @@ int main(int argc, char* argv[]) {
         w = rnd.any(vector<int>{0, n - 1, rnd.next(0, n - 1)});
         t = rnd.next(2, 11);
         k = rnd.next(1, n);
+        f.assign(n, 0);
         for (int i = 0; i < n; ++i) {
             f[i] = (i % 2 == 0 ? rnd.next(0, 3) : rnd.next(20, 50));
         }
@@ -54,6 +57,7 @@ int main(int argc, char* argv[]) {
         w = rnd.next(0, n - 1);
         t = rnd.next(1, 11);
         k = rnd.any(vector<int>{1, n, rnd.next(1, n)});
+        f.assign(n, 0);
         int base = rnd.next(0, 50);
         for (int i = 0; i < n; ++i) {
             int delta = rnd.next(-3, 3);
@@ -64,6 +68,7 @@ int main(int argc, char* argv[]) {
         w = rnd.next(0, n - 1);
         t = rnd.next(1, 11);
         k = rnd.next(1, n);
+        f.assign(n, 0);
         for (int i = 0; i < n; ++i) f[i] = rnd.next(0, 50);
     }
 

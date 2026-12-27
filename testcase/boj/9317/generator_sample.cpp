@@ -13,14 +13,14 @@ string decimalString(int wholeMin, int wholeMax, int maxDecimals) {
         return to_string(whole);
     }
 
-    int scale = 1;
+    long long scale = 1;
     for (int i = 0; i < decimals; ++i) {
         scale *= 10;
     }
 
-    int fraction = rnd.next(0, scale - 1);
+    long long fraction = rnd.next(0LL, scale - 1);
     char buffer[64];
-    snprintf(buffer, sizeof(buffer), "%d.%0*d", whole, decimals, fraction);
+    snprintf(buffer, sizeof(buffer), "%d.%0*lld", whole, decimals, fraction);
     return string(buffer);
 }
 

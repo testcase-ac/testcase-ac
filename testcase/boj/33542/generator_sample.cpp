@@ -56,7 +56,7 @@ int main(int argc, char* argv[]) {
         a = b + need - 1;
         int i = rnd.next(n);
         int j = n == 1 ? i : rnd.next(n - 1);
-        if (j >= i) ++j;
+        if (n > 1 && j >= i) ++j;
         int left = rnd.next(1, need - 1);
         int right = need - left;
         target[i].first = left;
