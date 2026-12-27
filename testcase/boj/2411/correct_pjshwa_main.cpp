@@ -8,9 +8,10 @@ void fast_io() {
 }
 
 const int MAX = 100;
-int board[MAX + 1][MAX + 1], d[MAX + 1][MAX + 1];
+int board[MAX + 1][MAX + 1];
+unsigned int d[MAX + 1][MAX + 1];
 
-int w(int sx, int sy, int ex, int ey) {
+unsigned int w(int sx, int sy, int ex, int ey) {
   if (ey < sy) return 0;
 
   d[sx][sy] = 1;
@@ -42,10 +43,13 @@ void solve() {
     board[x][y] = 1;
   }
 
-  int lx = 1, ly = 1, ans = 1;
+  int lx = 1, ly = 1;
+  unsigned int ans = 1;
   for (auto [x, ys] : S) {
-    ans *= w(lx, ly, x, *ys.begin());
-    lx = x; ly = *ys.rbegin();
+    for (int y : ys) {
+      ans *= w(lx, ly, x, y);
+      lx = x; ly = y;
+    }
   }
   ans *= w(lx, ly, N, M);
 

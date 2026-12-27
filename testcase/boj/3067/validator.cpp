@@ -25,6 +25,20 @@ int main(int argc, char* argv[]) {
 
         int m = inf.readInt(1, 10000, "M");
         inf.readEoln();
+
+        const long long LIMIT = (1LL << 31) - 1;
+        vector<long long> dp(m + 1, 0);
+        dp[0] = 1;
+        for (int coin : coins) {
+            for (int w = coin; w <= m; ++w) {
+                dp[w] += dp[w - coin];
+                if (dp[w] > LIMIT) {
+                    dp[w] = LIMIT;
+                }
+            }
+        }
+        ensuref(dp[m] < LIMIT,
+                "number of ways to make %d is >= 2^31 - 1", m);
     }
 
     inf.readEof();

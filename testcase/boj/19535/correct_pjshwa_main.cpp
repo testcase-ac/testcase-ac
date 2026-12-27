@@ -3,7 +3,7 @@
 using namespace std;
 
 vector<int> graph[(int)3e5];
-int degree[(int)3e5];
+ll degree[(int)3e5];
 
 void fast_io() {
   cin.tie(NULL);

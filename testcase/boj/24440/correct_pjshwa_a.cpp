@@ -152,7 +152,7 @@ int main() {
                     }
                 }
                 else {
-                    for (int c = 0, power = val; c <= Q[k]; c++, power *= P[k]) recurse(k + 1, power);
+                    for (int c = 0, power = val; c <= Q[k]; c++) { recurse(k + 1, power); if (c < Q[k]) power *= P[k]; }
                 }
             };
             recurse(0, 1);

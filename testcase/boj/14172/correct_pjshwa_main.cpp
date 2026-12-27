@@ -31,8 +31,8 @@ int main() {
     auto [x1, y1, p] = v[i];
     for (int j = 0; j < n; j++) {
       auto [x2, y2, _] = v[j];
-      int dist = (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1);
-      if (dist <= p * p) cost[i][j] = 1;
+      ll dist = 1LL * (x2 - x1) * (x2 - x1) + 1LL * (y2 - y1) * (y2 - y1);
+      if (dist <= 1LL * p * p) cost[i][j] = 1;
     }
   }
 

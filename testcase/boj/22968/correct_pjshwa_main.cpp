@@ -6,7 +6,7 @@ void fast_io() {
   cin.tie(0)->sync_with_stdio(0);
 }
 
-int h[50];
+ll h[50];
 
 void solve() {
   int n;

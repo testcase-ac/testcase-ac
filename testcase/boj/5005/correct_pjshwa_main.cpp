@@ -64,7 +64,7 @@ void solve() {
           --tot;
         }
       }
-      else if (ni * dj == nj * di) {
+      else if ((ll)ni * dj == (ll)nj * di) {
         Union(i, j);
         --tot;
       }

@@ -11,8 +11,9 @@ void fast_io() {
 const int MAX = 50, INF = 0x3f3f3f3f;
 const int dx[4] = {0, 0, 1, -1}, dy[4] = {1, -1, 0, 0};
 char board[MAX + 1][MAX + 1];
-int U[MAX + 1][MAX + 1], ON[MAX + 1][MAX + 1], OF[MAX + 1][MAX + 1];
-int P[MAX + 1][MAX + 1], ans = 0;
+ll U[MAX + 1][MAX + 1], ON[MAX + 1][MAX + 1], OF[MAX + 1][MAX + 1];
+int P[MAX + 1][MAX + 1];
+ll ans = 0;
 int R, C;
 int cdist[MAX + 1][MAX + 1];
 pii from[MAX + 1][MAX + 1];

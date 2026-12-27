@@ -6,7 +6,7 @@ void fast_io() {
 }
 
 const int MAX = 1e4;
-int d[MAX + 1];
+unsigned int d[MAX + 1];
 
 void solve() {
   memset(d, 0, sizeof(d));
@@ -18,7 +18,7 @@ void solve() {
   cin >> val;
 
   d[0] = 1;
-  for (int coin : coins) for (int w = 0; w <= MAX; w++) {
+  for (int coin : coins) for (int w = 0; w <= val; w++) {
     if (w >= coin) d[w] += d[w - coin];
   }
   cout << d[val] << '\n';

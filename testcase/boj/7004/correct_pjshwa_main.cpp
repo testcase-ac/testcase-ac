@@ -34,7 +34,7 @@ void solve() {
     }
 
     x++;
-    ll nterm = k * x * (x + 1) / 2 - (k - 1) * x;
+    ll nterm = 1LL * k * x * (x + 1) / 2 - 1LL * (k - 1) * x;
     pq.push({nterm, x, k});
 
     if (it == 0) {
@@ -50,7 +50,7 @@ void solve() {
     inv[c].insert(k + 2);
 
     x++;
-    ll nterm = k * x * (x + 1) / 2 - (k - 1) * x;
+    ll nterm = 1LL * k * x * (x + 1) / 2 - 1LL * (k - 1) * x;
     pq.push({nterm, x, k});
   }
 

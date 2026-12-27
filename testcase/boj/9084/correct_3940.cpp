@@ -22,7 +22,7 @@ int main() {
 		int coin[n];
 		rep(i, n) cin >> coin[i];
 		cin >> m;
-		int dp[n][m+1];
+		unsigned int dp[n][m+1];
 		set0(dp);
 		for(int val=0; val<=m; val+=coin[0])
 			dp[0][val] = 1;

@@ -4,16 +4,16 @@ using namespace std;
 
 int N, K;
 
-int F[41];
-int E[41][41];
-int DP[41][41];
+long long F[41];
+long long E[41][41];
+long long DP[41][41];
 
-int func_E(int n, int k) {
+long long func_E(int n, int k) {
     if (k > n / 2) {
         k = n - k + 1;
     }
 
-    int &ret = E[n][k];
+    long long &ret = E[n][k];
     if (ret != -1) return ret;
     int l = k - 1;
     int r = n - l - 1;
@@ -21,12 +21,12 @@ int func_E(int n, int k) {
     return ret = F[l] * F[r] + F[r] * func_E(l, 1) + F[l] * func_E(r, 1);
 }
 
-int func_DP(int n, int k) {
+long long func_DP(int n, int k) {
     if (k > n / 2) {
         k = n - k + 1;
     }
 
-    int &ret = DP[n][k];
+    long long &ret = DP[n][k];
     if (ret != -1) return ret;
     int l = k - 1;
     int r = n - l - 1;

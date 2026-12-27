@@ -1,19 +1,32 @@
 #include "testlib.h"
 
+#include <climits>
 #include <string>
 #include <vector>
 
 using namespace std;
 
+long long comb(int n, int k) {
+    if (k < 0 || k > n) return 0;
+    long long res = 1;
+    for (int i = 1; i <= k; ++i) {
+        res = res * (n - i + 1) / i;
+    }
+    return res;
+}
+
 bool hasValidTree(const string& preorder, const string& postorder, int m,
-                  int preL, int preR, int postL, int postR) {
+                  int preL, int preR, int postL, int postR, long long& ways) {
     if (preorder[preL] != postorder[postR]) {
         return false;
     }
     if (preL == preR) {
+        ways = 1;
         return true;
     }
 
+    const long long kLimit = INT_MAX;
+    long long prod = 1;
     vector<int> balance(26, 0);
     int childCount = 0;
     int childPreL = preL + 1;
@@ -36,9 +49,15 @@ bool hasValidTree(const string& preorder, const string& postorder, int m,
 
         int childPreR = preL + 1 + offset;
         int childPostR = postL + offset;
+        long long childWays = 1;
         if (!hasValidTree(preorder, postorder, m, childPreL, childPreR,
-                          childPostL, childPostR)) {
+                          childPostL, childPostR, childWays)) {
             return false;
+        }
+        if (childWays > kLimit || prod > kLimit / childWays) {
+            prod = kLimit + 1;
+        } else {
+            prod *= childWays;
         }
 
         ++childCount;
@@ -46,7 +65,16 @@ bool hasValidTree(const string& preorder, const string& postorder, int m,
         childPostL = childPostR + 1;
     }
 
-    return childCount <= m && childPreL == preR + 1 && childPostL == postR;
+    if (!(childCount <= m && childPreL == preR + 1 && childPostL == postR)) {
+        return false;
+    }
+    long long c = comb(m, childCount);
+    if (prod > kLimit / c) {
+        ways = kLimit + 1;
+    } else {
+        ways = prod * c;
+    }
+    return true;
 }
 
 void validateTraversalString(const string& s, int expectedLength,
@@ -92,8 +120,11 @@ int main(int argc, char* argv[]) {
                 n, static_cast<int>(postorder.size()));
         validateTraversalString(preorder, n, "s1");
         validateTraversalString(postorder, n, "s2");
-        ensuref(hasValidTree(preorder, postorder, m, 0, n - 1, 0, n - 1),
+        long long ways = 0;
+        ensuref(hasValidTree(preorder, postorder, m, 0, n - 1, 0, n - 1, ways),
                 "no valid %d-ary tree has the given traversals", m);
+        ensuref(ways <= INT_MAX,
+                "number of valid %d-ary trees exceeds signed 32-bit int range", m);
     }
 
     inf.readEof();

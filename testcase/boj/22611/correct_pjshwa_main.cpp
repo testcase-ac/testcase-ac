@@ -2,7 +2,7 @@
 using namespace std;
 using ll = long long;
 using pii = pair<int, int>;
-using tii = tuple<int, int, int>;
+using tii = tuple<ll, ll, int>;
 
 void fast_io() {
   cin.tie(nullptr)->sync_with_stdio(false);
@@ -17,11 +17,11 @@ void solve() {
   for (int i = 0; i < N; ++i) {
     string op; cin >> op;
     if (op == "W") {
-      int I, S, last = 0; cin >> I >> S;
+      int I; ll S, last = 0; cin >> I >> S;
       vector<tii> pushed;
       for (auto& [ox, os, _] : current) {
         if (S == 0) break;
-        int add = min(S, ox - last);
+        ll add = min(S, ox - last);
         if (add) {
           pushed.emplace_back(last, add, I);
           S -= add;

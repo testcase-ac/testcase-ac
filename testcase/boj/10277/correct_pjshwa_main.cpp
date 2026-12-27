@@ -4,7 +4,8 @@ using namespace std;
 const int MAX = 1 << 24;
 const int QSUM = 0, QMIN = 1, QMAX = 2;
 const int INF = 1e9 + 7;
-int tree[MAX], lazy[MAX], mmin[MAX], mmax[MAX];
+long long tree[MAX];
+int lazy[MAX], mmin[MAX], mmax[MAX];
 
 void fast_io() {
   cin.tie(0)->sync_with_stdio(0);
@@ -21,7 +22,7 @@ public:
     __updateRange(0, 0, n - 1, L, R, diff);
   }
 
-  int query(int L, int R, int qtype) {
+  long long query(int L, int R, int qtype) {
     return __query(0, n - 1, L, R, 0, qtype);
   }
 
@@ -30,7 +31,7 @@ private:
 
   void updateLazy(int si, int ss, int se) {
     if (lazy[si] != 0) {
-      tree[si] += (se - ss + 1) * lazy[si];
+      tree[si] += 1LL * (se - ss + 1) * lazy[si];
       mmin[si] += lazy[si];
       mmax[si] += lazy[si];
 
@@ -62,10 +63,10 @@ private:
     mmax[si] = max(mmax[si * 2 + 1], mmax[si * 2 + 2]);
   }
 
-  int __query(int ss, int se, int qs, int qe, int si, int qtype) {
+  long long __query(int ss, int se, int qs, int qe, int si, int qtype) {
     updateLazy(si, ss, se);
 
-    int base, seg;
+    long long base, seg;
     if (qtype == QSUM) base = 0, seg = tree[si];
     if (qtype == QMIN) base = INF, seg = mmin[si];
     if (qtype == QMAX) base = -INF, seg = mmax[si];
@@ -74,8 +75,8 @@ private:
     if (ss >= qs && se <= qe) return seg;
 
     int mid = (ss + se) / 2;
-    int lhs = __query(ss, mid, qs, qe, 2 * si + 1, qtype);
-    int rhs = __query(mid + 1, se, qs, qe, 2 * si + 2, qtype);
+    long long lhs = __query(ss, mid, qs, qe, 2 * si + 1, qtype);
+    long long rhs = __query(mid + 1, se, qs, qe, 2 * si + 2, qtype);
 
     if (qtype == QSUM) return lhs + rhs;
     if (qtype == QMIN) return min(lhs, rhs);

@@ -15,8 +15,8 @@ struct Fraction {
 	}
 	void sub(int p2, int q2) {
 		p = p*q2 - p2*q;
-		q *= q2;
 		if(!p) return;
+		q *= q2;
 		int g = __gcd(p, q);
 		p /= g;
 		q /= g;

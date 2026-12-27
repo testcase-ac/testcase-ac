@@ -10,12 +10,12 @@ void solve() {
   string S; cin >> S;
   int N = S.size();
 
-  bool f = true; int ans = 0;
+  bool f = true; ll ans = 0;
   for (int i = 0; i < N; ++i) {
     char c = S[i];
     if (c == '0') continue;
 
-    int val = (1 << (N - i)) - 1;
+    ll val = (1LL << (N - i)) - 1;
     if (f) ans += val;
     else ans -= val;
     f = !f;

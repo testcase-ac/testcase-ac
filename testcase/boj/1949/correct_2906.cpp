@@ -2,11 +2,13 @@
 using namespace std;
 const int MX = 1e4+2;
 vector<int> adj[MX];
-int val[MX], dp[MX][3];
+int val[MX];
+long long dp[MX][3];
 bool seen[MX];
 void dfs(int i) {
 	seen[i] = 1;
-	int par = -1, tot = 0;
+	int par = -1;
+	long long tot = 0;
 	for(int a: adj[i]) {
 		if(!seen[a]) {
 			dfs(a);

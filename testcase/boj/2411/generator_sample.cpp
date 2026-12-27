@@ -1,5 +1,7 @@
 #include "testlib.h"
 
+#include <algorithm>
+#include <climits>
 #include <set>
 #include <utility>
 #include <vector>
@@ -7,6 +9,16 @@
 using namespace std;
 
 using Cell = pair<int, int>;
+
+long long comb(int n, int k) {
+    if (k < 0 || k > n) return 0;
+    k = min(k, n - k);
+    long long res = 1;
+    for (int i = 1; i <= k; ++i) {
+        res = res * (n - k + i) / i;
+    }
+    return res;
+}
 
 int main(int argc, char* argv[]) {
     registerGen(argc, argv, 1);
@@ -46,8 +58,35 @@ int main(int argc, char* argv[]) {
     if (mode == 0) {
         addItem(cells[0]);
     } else if (mode == 1) {
-        addItem({rnd.next(1, n), rnd.next(1, m)});
-        int targetObstacles = rnd.next(0, min<int>(80, n * m - 1));
+        int x = 1;
+        int y = 1;
+        long long prod = 1;
+        while (x < n || y < m) {
+            int remX = n - x;
+            int remY = m - y;
+            int dx = rnd.next(0, min(6, remX));
+            int dy = rnd.next(0, min(6, remY));
+            if (dx == 0 && dy == 0) {
+                if (remX > 0) dx = 1;
+                else dy = 1;
+            }
+            long long stepWays = comb(dx + dy, dx);
+            if (prod > INT_MAX / stepWays) {
+                if (remX > 0 && (remY == 0 || rnd.next(0, 1) == 0)) {
+                    dx = rnd.next(1, min(10, remX));
+                    dy = 0;
+                } else {
+                    dx = 0;
+                    dy = rnd.next(1, min(10, remY));
+                }
+                stepWays = 1;
+            }
+            prod *= stepWays;
+            x += dx;
+            y += dy;
+            addItem({x, y});
+        }
+        int targetObstacles = rnd.next(0, min<int>(80, n * m - (int)used.size()));
         for (Cell c : cells) {
             if ((int)obstacles.size() == targetObstacles) {
                 break;

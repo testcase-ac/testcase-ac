@@ -1161,7 +1161,7 @@ inline void InfInt::multiplyByDigit(ELEM_TYPE factor, std::vector<ELEM_TYPE>& va
             //pval %= BASE;
              
             carry = (ELEM_TYPE) (pval / BASE);
-            pval -= carry * BASE;
+            pval -= (PRODUCT_TYPE) carry * BASE;
         }
         else
         {

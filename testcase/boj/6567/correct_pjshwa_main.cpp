@@ -1,8 +1,8 @@
 #include <bits/stdc++.h>
 using namespace std;
 
-int POW(int a, int b) {
-  int ret = 1;
+long long POW(long long a, int b) {
+  long long ret = 1;
   for (; b; b >>= 1, a = (a * a))
     if (b & 1) ret = (ret * a);
   return ret;

@@ -24,7 +24,7 @@ int r(int v, int p, int c) {
       if (nc == c) continue;
       mul = (mul + r(u, v, nc)) % MOD;
     }
-    ret = (ret * mul) % MOD;
+    ret = (1LL * ret * mul) % MOD;
   }
 
   return d[v][c] = ret;

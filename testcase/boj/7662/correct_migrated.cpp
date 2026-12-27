@@ -59,10 +59,10 @@ int main() {
     struct stat st; fstat(0, &st);
 	char *p = (char*)mmap(0, st.st_size, PROT_READ, MAP_SHARED, 0, 0);
 	auto ReadInt = [&]() {
-		int ret = 0; char c = *p++, flag = 0;
+		long long ret = 0; char c = *p++, flag = 0;
         if (c == '-') c = *p++, flag = 1;
         for (; c & 16; ret = 10 * ret + (c & 15), c = *p++);
-        return flag ? -ret : ret;
+        return (int)(flag ? -ret : ret);
 	};
 
 	int N = ReadInt(); MinMaxHeap<int> PQ;

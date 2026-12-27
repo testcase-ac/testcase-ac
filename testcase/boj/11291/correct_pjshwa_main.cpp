@@ -13,7 +13,8 @@ ld dp[MAXN + 1][MAXN + 1];
 pii A[MAXN + 1]; int N;
 
 ld dist(pii a, pii b) {
-  return sqrt((a.first - b.first) * (a.first - b.first) + (a.second - b.second) * (a.second - b.second));
+  ll dx = a.first - b.first, dy = a.second - b.second;
+  return sqrt((ld)(dx * dx + dy * dy));
 }
 
 ld rec(int i, int j) {

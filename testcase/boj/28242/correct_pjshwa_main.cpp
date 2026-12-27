@@ -18,7 +18,7 @@ void solve() {
 
       int q = (n + 2) / p;
       for (auto [b, d] : {pii(p, -q), pii(-p, q), pii(q, -p), pii(-q, p)}) {
-        if (a * c == n && a * d + b * c == n + 1) {
+        if (a * c == n && 1LL * a * d + 1LL * b * c == n + 1) {
           cout << a << ' ' << b << ' ' << c << ' ' << d << '\n';
           exit(0);
         }

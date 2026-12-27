@@ -38,6 +38,10 @@ int main(int argc, char* argv[]) {
             if (new_num == 0) {
                 break;  // exact representation reached
             }
+            const long long LIMIT = (1LL << 31);
+            ensuref((__int128)rem_den * x < LIMIT,
+                    "In test case %d: denominator product %lld * %lld is >= 2^31",
+                    tc + 1, rem_den, x);
             long long new_den = rem_den * x;
             // must stay positive
             ensuref(new_num > 0 && new_den > 0,

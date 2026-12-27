@@ -7,7 +7,8 @@ void fast_io() {
 
 const int MAX = 20;
 int f[MAX], p[MAX];
-int n, ans, tflow, tprc;
+int n;
+long long ans, tflow, tprc;
 int t, v;
 
 void dfs(int i) {
