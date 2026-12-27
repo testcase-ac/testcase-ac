@@ -6,7 +6,7 @@ char f(string& s, int i) {
 	return i < s.size() ? s[i] : 0;
 }
 string arr[3000];
-int fac[30];
+int fac[31];
 int ans = 1;
 void f(int l, int r, int t) {
 	if(l+1 == r)

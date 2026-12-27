@@ -22,8 +22,8 @@ void rec(int dep) {
 		int a = 0, b;
 		while(ptc[a] > ptc[2]) a++;
 		b = a;
-		while(ptc[b] == ptc[1]) b++;
-		double bp = p*((double)(2-a)/(b-a));
+		while(b < 4 && ptc[b] == ptc[1]) b++;
+		double bp = (b > a) ? p*((double)(2-a)/(b-a)) : 0;
 		rep(i,4) {
 			if(pt[i] > ptc[a]) ans[i] += p;
 			else if(b-a && pt[i] == ptc[a]) ans[i] += bp;

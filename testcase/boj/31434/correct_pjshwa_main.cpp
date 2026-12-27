@@ -15,7 +15,7 @@ void solve() {
   for (int i = 0; i <= K; ++i) fill(dp[i], dp[i] + MAXS, -INF);
   dp[0][1] = 0;
 
-  for (int k = 1; k <= K; ++k) for (int s = 1; s <= MAXS; ++s) {
+  for (int k = 1; k <= K; ++k) for (int s = 1; s < MAXS; ++s) {
     dp[k][s] = max(dp[k][s], dp[k - 1][s] + s);
 
     for (int i = 0; i < N; ++i) {
@@ -26,7 +26,7 @@ void solve() {
   }
 
   int ans = 0;
-  for (int s = 1; s <= MAXS; ++s) ans = max(ans, dp[K][s]);
+  for (int s = 1; s < MAXS; ++s) ans = max(ans, dp[K][s]);
   cout << ans << '\n';
 }
 

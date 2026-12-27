@@ -6,7 +6,7 @@ void fast_io() {
 }
 
 const int MOD = 1e9 + 7;
-int d[1001][9000];
+int d[1001][9001];
 int tc;
 
 void solve() {

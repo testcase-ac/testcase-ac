@@ -63,11 +63,10 @@ void solve() {
 
   // for (int t = 1; t <= N; ++t) cin >> A[t];
   A[1] = N - 1; int t = 1, v = 1;
-  while (t <= N) {
+  while (t < N) {
     int j = v++;
-    for (int k = 0; k < j; ++k) {
+    for (int k = 0; k < j && t < N; ++k) {
       A[++t] = j;
-      if (t > N) break;
     }
   }
 

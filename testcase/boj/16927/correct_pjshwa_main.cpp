@@ -33,6 +33,7 @@ void solve() {
       }
       else if (vis1[ni][nj]) {
         cdir++;
+        if (cdir == 4) break;
         ni = ci + dx[cdir], nj = cj + dy[cdir];
       }
       ci = ni, cj = nj;
@@ -54,6 +55,7 @@ void solve() {
       }
       else if (vis2[ni][nj]) {
         cdir++;
+        if (cdir == 4) break;
         ni = ci + dx[cdir], nj = cj + dy[cdir];
       }
       ci = ni, cj = nj;

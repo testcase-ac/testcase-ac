@@ -12,7 +12,7 @@ constexpr int SAMPLE_SIZE = 5000;
 constexpr double PI = 3.14159265358979323846;
 
 int roundedUniform() {
-    return rnd.next(0, 10000);
+    return static_cast<int>(floor(rnd.next() * 10000.0 + 0.5));
 }
 
 double standardNormal() {
@@ -45,22 +45,10 @@ int main(int argc, char* argv[]) {
     registerGen(argc, argv, 1);
 
     for (int tc = 0; tc < TEST_CASES; ++tc) {
-        int mode = rnd.next(0, 3);
+        int mode = rnd.next(0, 1);
 
         for (int i = 0; i < SAMPLE_SIZE; ++i) {
-            int scaled;
-            if (mode == 0) {
-                scaled = roundedUniform();
-            } else if (mode == 1) {
-                scaled = roundedTruncatedNormal();
-            } else if (mode == 2) {
-                scaled = (i % 2 == 0) ? roundedUniform() : roundedTruncatedNormal();
-            } else {
-                int bucket = rnd.next(0, 9);
-                int lo = bucket * 1000;
-                int hi = (bucket == 9) ? 10000 : lo + 999;
-                scaled = rnd.next(lo, hi);
-            }
+            int scaled = (mode == 0) ? roundedUniform() : roundedTruncatedNormal();
             printScaled(scaled);
         }
     }

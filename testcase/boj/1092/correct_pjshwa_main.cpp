@@ -37,7 +37,7 @@ int main(){
 	else {
 		for(auto &x : boxes){
 			int order = 0;
-			while(x <= cranes[order + 1]){
+			while(order + 1 < n && x <= cranes[order + 1]){
 				order++;
 				if(order == n - 1) break;
 			}

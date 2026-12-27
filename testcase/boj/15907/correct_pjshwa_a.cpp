@@ -8,7 +8,7 @@ int touch[1000 + 1];
 
 vector<int> prime;
 
-int cnt[2000000];
+int cnt[2000001];
 
 int main () {
     ios_base::sync_with_stdio(false);
@@ -17,7 +17,7 @@ int main () {
     cin >> N;
     for (int i = 1; i <= N; i++) cin >> touch[i];
     
-    for (int i = 0; i < 2000000; i++) cnt[i] = 0;
+    for (int i = 0; i <= 2000000; i++) cnt[i] = 0;
     
     int temp0 = 0, temp1 = 0;
     for (int i = 1; i <= N; i++) {

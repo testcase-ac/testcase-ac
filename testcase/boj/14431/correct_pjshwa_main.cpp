@@ -4,12 +4,12 @@ using ll = long long;
 using pii = pair<int, int>;
 using pll = pair<ll, ll>;
 
-const int MAX = 4000;
+const int MAX = 4000, MAXD = 8500;
 const ll INF = 1e14;
 ll cdist[MAX + 10];
 pii pts[MAX + 10];
 bool vis[MAX + 10];
-int lp[MAX + 1];
+int lp[MAXD + 1];
 vector<int> pr;
 int v;
 
@@ -62,12 +62,12 @@ int main() {
   fast_io();
 
   // Sieve of Eratosthenes O(n)
-  for (ll i = 2; i <= MAX; ++i) {
+  for (ll i = 2; i <= MAXD; ++i) {
     if (lp[i] == 0) {
       lp[i] = i;
       pr.push_back(i);
     }
-    for (int j = 0; j < pr.size() && pr[j] <= lp[i] && i * pr[j] <= MAX; j++)
+    for (int j = 0; j < pr.size() && pr[j] <= lp[i] && i * pr[j] <= MAXD; j++)
       lp[i * pr[j]] = pr[j];
   }
   lp[0] = lp[1] = -1;

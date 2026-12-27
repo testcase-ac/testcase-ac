@@ -34,7 +34,7 @@ void solve() {
     for (int j = 0; j < 14; j++) {
       if (i >= 1 && s[i - 1] == c1[j]) d[i] |= d[i - 1];
     }
-    for (int j = 0; j < 118; j++) {
+    for (int j = 0; j < 100; j++) {
       if (i >= 2 && s[i - 2] == c2[j][0] && s[i - 1] == c2[j][1]) d[i] |= d[i - 2];
     }
   }

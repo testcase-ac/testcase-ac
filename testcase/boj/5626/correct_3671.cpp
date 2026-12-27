@@ -2,7 +2,7 @@
 using namespace std;
 #define int long long
 const int MX = 1e4, MOD = 1e9+7;
-int dp[2][MX+1][2], arr[MX+1];
+int dp[2][MX+2][2], arr[MX+1];
 int32_t main() {
 	ios::sync_with_stdio(0);cin.tie(0);
 	int n;

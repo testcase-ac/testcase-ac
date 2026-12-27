@@ -12,7 +12,7 @@ int dp[MX];
 int32_t main() {
     cin.tie(0)->sync_with_stdio(0);
     // 1만 사용할 수 있을 때
-    for(int i=0; i<=MX; i++) {
+    for(int i=0; i<MX; i++) {
         dp[i] = 1;
     }
     // 2도 사용할 수 있을 때

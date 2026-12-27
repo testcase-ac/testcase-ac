@@ -61,7 +61,7 @@ int main() {
 				if (arrr[now - 5] && !viss[now - 5])	QQ.emplace(now - 5), viss[now - 5]++;
 
 			}
-			if (a <= 20) {
+			if (now <= 20) {
 				if (arrr[now + 5] && !viss[now + 5])	QQ.emplace(now + 5), viss[now + 5]++;
 
 			}

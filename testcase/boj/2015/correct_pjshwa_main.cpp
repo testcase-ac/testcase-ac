@@ -7,7 +7,7 @@ void fast_io() {
 }
 
 const int MAX = 2e5;
-ll A[MAX];
+ll A[MAX + 1];
 
 void solve() {
   int N, K;

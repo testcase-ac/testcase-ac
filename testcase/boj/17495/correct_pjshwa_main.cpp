@@ -7,7 +7,7 @@ void fast_io() {
   cin.tie(nullptr)->sync_with_stdio(false);
 }
 
-const int MAXN = 1000, MAXV = 120;
+const int MAXN = 1000, MAXV = 121;
 const int B[7] = {0, 2, 4, 5, 7, 9, 11};
 const char C[7] = {'C', 'D', 'E', 'F', 'G', 'A', 'B'};
 int notes[MAXN], dp[MAXN][MAXV][MAXV], N;

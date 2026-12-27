@@ -10,7 +10,7 @@ void fast_io() {
 
 void solve() {
   int N = 5000;
-  int C[10]{};
+  int C[11]{};
   for (int i = 0; i < N; i++) {
     double x;
     cin >> x;

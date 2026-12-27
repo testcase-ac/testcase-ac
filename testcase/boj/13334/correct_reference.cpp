@@ -49,7 +49,7 @@ int main() {
 	int pq1ptr = 0, next = 0;
 	while(next < n) {
 		int Lstart = arr[next].first;
-		while(arr[next].first == Lstart)
+		while(next < n && arr[next].first == Lstart)
 			next++;
 		while(pq1ptr < n && arr[pq1ptr].first <= Lstart + d) {
 			pq1.push(arr[pq1ptr++]);

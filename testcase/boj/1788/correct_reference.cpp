@@ -1,7 +1,7 @@
 #include <bits/stdc++.h>
 using namespace std;
 #define mod 1000000000
-int fib[1000000];
+int fib[1000001];
 int main() {
 	fib[0] = 0;
 	fib[1] = 1;

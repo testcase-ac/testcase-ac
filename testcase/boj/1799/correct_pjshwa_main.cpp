@@ -6,7 +6,7 @@ void fast_io() {
 }
 
 int n, board[10][10];
-bool l[10], r[10];
+bool l[20], r[20];
 int ans[2], ccol;
 
 void dfs(int row, int col, int v) {

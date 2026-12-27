@@ -34,7 +34,7 @@ void solve() {
           for (int k = 0; k < 4; k++) {
             int ni = ti + dx[k] * tsz, nj = tj + dy[k] * tsz;
             if (ni < 0 || ni >= N || nj < 0 || nj >= M || board[ni][nj] != '#') f = false;
-            if (vis[ni][nj]) f = false;
+            else if (vis[ni][nj]) f = false;
           }
           if (!f) break;
         }

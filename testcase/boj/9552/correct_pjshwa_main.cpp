@@ -9,7 +9,7 @@ void fast_io() {
 const int MAXN = 12, MAXL = 50;
 int B_mask[MAXN][MAXN];
 int X[MAXN], Y[MAXN], ban[MAXN];
-int dp[MAXN][1 << MAXN][MAXL];
+int dp[MAXN][1 << MAXN][MAXL + 1];
 
 void solve() {
   int L, N; cin >> L >> N;

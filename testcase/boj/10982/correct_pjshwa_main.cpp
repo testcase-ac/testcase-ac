@@ -29,7 +29,7 @@ int main() {
       ni = (ci + 1) % 3;
       for (int j = 0; j <= MAXN * MAXH; j++) d[ni][j] = INF;
       for (int j = 0; j <= MAXN * MAXH; j++) {
-        u(d[ni][j + ai], d[ci][j]);
+        if (j + ai <= MAXN * MAXH) u(d[ni][j + ai], d[ci][j]);
         u(d[ni][j], d[ci][j] + bi);
       }
 

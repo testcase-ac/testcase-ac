@@ -23,7 +23,7 @@ void solve() {
     else nxt[0][i] = e;
   }
 
-  for (int j = 0; j < 62; j++) for (int i = 0; i < n; i++) nxt[j + 1][i] = nxt[j][nxt[j][i]];
+  for (int j = 0; j < 61; j++) for (int i = 0; i < n; i++) nxt[j + 1][i] = nxt[j][nxt[j][i]];
 
   for (int i = 0; i < n; i++) {
     ll d = m, v = i;

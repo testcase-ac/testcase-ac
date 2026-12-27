@@ -1,7 +1,7 @@
 #include <bits/stdc++.h>
 using namespace std;
 const int MOD = 1e9+7;
-int dp[200000];
+int dp[200001];
 int main() {
 	ios::sync_with_stdio(0);cin.tie(0);
 	dp[0] = dp[1] = 1;
