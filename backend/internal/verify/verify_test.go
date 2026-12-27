@@ -1220,8 +1220,8 @@ func TestVerifySanitizeExemptsRejectedAndReportsCheckerErrors(t *testing.T) {
 		for _, timing := range report.ReferenceTimings {
 			timings[timing.ReferenceFilename] = timing.TimeLimitSeconds
 		}
-		if timings["correct.cpp"] != 3 {
-			t.Fatalf("correct.cpp TimeLimitSeconds = %v, want 3", timings["correct.cpp"])
+		if timings["correct.cpp"] != 10 {
+			t.Fatalf("correct.cpp TimeLimitSeconds = %v, want 10", timings["correct.cpp"])
 		}
 		if timings["correct.py"] != 5 {
 			t.Fatalf("correct.py TimeLimitSeconds = %v, want 5 (nominal BOJ Python limit)", timings["correct.py"])

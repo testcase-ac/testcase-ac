@@ -41,7 +41,7 @@ const (
 	// Bounds waiting on stdout/stderr pipes after process exit or cancellation
 	// (if an escaped descendant keeps pipes open, exec.ErrWaitDelay maps to RTE).
 	processWaitDelay                = 500 * time.Millisecond
-	sanitizeTimeMultiplier          = 3
+	sanitizeTimeMultiplier          = 10
 	sanitizedHelperEffectiveSeconds = 60
 	sanitizeMinStackMB              = 256
 )
@@ -60,7 +60,7 @@ var (
 		"-g1",
 	}
 	sanitizerRunEnv = []string{
-		"ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:handle_abort=1:allocator_may_return_null=1:exitcode=77",
+		"ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:handle_abort=1:allocator_may_return_null=1:malloc_context_size=5:quarantine_size_mb=16:exitcode=77",
 		"UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1:exitcode=77",
 	}
 )
