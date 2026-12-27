@@ -15,7 +15,7 @@ void stabilize() {
   while (!pq.empty()) {
     auto [a, b] = pq.top();
     if (A[b] != a) {
-      pq.pop();
+      while (!pq.empty() && pq.top() == pii(a, b)) pq.pop();
       if (A[b]) pq.push({A[b], b});
     }
     else break;
@@ -25,6 +25,7 @@ void stabilize() {
 ll sumv = 0;
 ll get_total() {
   stabilize();
+  if (pq.empty()) return 0;
   int maxv = pq.top().first;
   return sumv > 2 * maxv ? sumv / 2 : sumv - maxv;
 }
@@ -73,8 +74,10 @@ void solve() {
     process(i, j, avail);
 
     stabilize();
-    int maxi = pq.top().second, amt = A[i];
-    process(i, maxi, amt);
+    if (A[j] > 0 && !pq.empty()) {
+      int maxi = pq.top().second, amt = A[i];
+      process(i, maxi, amt);
+    }
   }
 
   sort(ans.begin(), ans.end());

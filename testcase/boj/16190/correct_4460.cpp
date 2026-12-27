@@ -22,8 +22,11 @@ int32_t main() {
     }
     cin >> x;
     int t = lower_bound(pts.begin(), pts.end(), make_pair(x, 0ll)) - pts.begin();
-    int grad = (pts[t].second - pts[t-1].second) / (pts[t].first - pts[t-1].first);
-    int y = pts[t].second - grad * (pts[t].first - x);
+    int y = 0;
+    if (t > 0) {
+        int grad = (pts[t].second - pts[t-1].second) / (pts[t].first - pts[t-1].first);
+        y = pts[t].second - grad * (pts[t].first - x);
+    }
     // printf("x = %lld, y = %lld\n", x, y);
     int ans = 0;
     for(int i=1; i<2*n; i+=2) {

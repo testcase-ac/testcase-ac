@@ -10,7 +10,7 @@ void solve() {
   ll n, m; cin >> n >> m;
   n %= (2 * m);
 
-  vector<ll> D(2 * m);
+  vector<ll> D(max(2 * m, 3LL));
   D[0] = D[2] = (1 % m);
   for (ll i = 3; i < 2 * m; ++i) {
     ll add = i % 2 ? -1 : 1;

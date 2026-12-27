@@ -17,7 +17,7 @@ int main()
 			char a = str[j];
 			string::size_type next = str.find_first_not_of(a, j);
 			string::size_type check = str.find(a, next);
-			if (a == str[check])
+			if (check != string::npos)
 			{
 				answer--;
 				break;

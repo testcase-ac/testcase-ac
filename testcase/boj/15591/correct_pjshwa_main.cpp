@@ -54,7 +54,7 @@ int main() {
   int p = 0;
   for (auto [ki, vi, opos] : queries) {
     ki = -ki;
-    while (p < n && -get<0>(edges[p]) >= ki) {
+    while (p < n - 1 && -get<0>(edges[p]) >= ki) {
       int x = get<1>(edges[p]), y = get<2>(edges[p]);
       ss[Find(x)] += ss[Find(y)];
       Union(x, y);

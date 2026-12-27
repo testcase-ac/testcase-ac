@@ -44,6 +44,7 @@ int main(void){
     PRE_PROC
     cin >> m >> n;
     src.resize(n);
+    dst.resize(m);
     for(int i=0; i<n; i++) {
         cin >> src[i];
     }

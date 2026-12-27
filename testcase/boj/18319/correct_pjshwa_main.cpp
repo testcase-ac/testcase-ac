@@ -29,7 +29,7 @@ void solve() {
     priority_queue<int> pq;
     for (int i = 0; i < n; i++) pq.push(a[i] % b);
 
-    while (fbasket < k) {
+    while (fbasket < k && !pq.empty()) {
       res += pq.top();
       pq.pop();
       fbasket++;

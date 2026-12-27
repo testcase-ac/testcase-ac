@@ -16,12 +16,12 @@ pii parse(string O) {
 
   reverse(O.begin(), O.end());
   O.pop_back();
-  while (is_digit(O.back())) {
+  while (!O.empty() && is_digit(O.back())) {
     an = an * 10 + O.back() - '0';
     O.pop_back();
   }
   O.pop_back();
-  while (is_digit(O.back())) {
+  while (!O.empty() && is_digit(O.back())) {
     bn = bn * 10 + O.back() - '0';
     O.pop_back();
   }

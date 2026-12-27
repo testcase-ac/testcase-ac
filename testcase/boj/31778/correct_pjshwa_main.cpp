@@ -11,8 +11,8 @@ void solve() {
 
   int i = 0, j = N - 1;
   while (K) {
-    while (S[i] == 'P') ++i;
-    while (S[j] == 'C') --j;
+    while (i < N && S[i] == 'P') ++i;
+    while (j >= 0 && S[j] == 'C') --j;
     if (i >= j) break;
 
     swap(S[i], S[j]);

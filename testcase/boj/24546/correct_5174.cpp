@@ -45,9 +45,9 @@ void update(int l, int r, int diff) {
     for(int bk=l_bk+1; bk<r_bk; bk++) {
         if(diff == 1) {
             buk_offset[bk]++;
-            buk_over_k[bk] += buk_cnt[bk][K - buk_offset[bk]];
+            if(K - buk_offset[bk] >= 0) buk_over_k[bk] += buk_cnt[bk][K - buk_offset[bk]];
         } else {
-            buk_over_k[bk] -= buk_cnt[bk][K - buk_offset[bk]];
+            if(K - buk_offset[bk] >= 0) buk_over_k[bk] -= buk_cnt[bk][K - buk_offset[bk]];
             buk_offset[bk]--;
         }
     }
@@ -90,14 +90,14 @@ int32_t main()
         buk_cnt[bk][0] = SQRT;
     }
     int ans = 0;
-    for(int r=1; r<=MX; r++) {
+    for(int r=1; r<MX; r++) {
         for(auto rec: starts[r]) {
             update(rec.wl, rec.wh, 1);
         }
 
         if(H-D <= r && r <= H+D) {
             // printf("query at r = %lld\n", r);
-            int q = query(max(W-D, 1ll), min(W+D, MX));
+            int q = query(max(W-D, 1ll), min(W+D, MX-1));
             // printf("result is %lld\n", q);
             ans += q;
         }

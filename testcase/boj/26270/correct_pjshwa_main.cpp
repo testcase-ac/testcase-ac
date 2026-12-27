@@ -61,8 +61,8 @@ void solve() {
 
   SegmentTreeMax S(N + 1); int r = 0;
   for (int i = 1; i <= N; ++i) {
-    while (r <= N && S.query(1, N) < K) S.add(A[++r], 1);
-    R[i] = r;
+    while (r < N && S.query(1, N) < K) S.add(A[++r], 1);
+    if (S.query(1, N) >= K) R[i] = r;
     S.add(A[i], -1);
   }
 

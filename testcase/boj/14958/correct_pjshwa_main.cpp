@@ -66,10 +66,10 @@ int main() {
   int mv = -1;
   vector<int> ans;
   ans = multiply(a1, b1);
-  for (int i = 0; i < n + m; i++) rsum[i] += ans[i];
+  for (int i = 0; i < n + m - 1; i++) rsum[i] += ans[i];
   ans = multiply(a2, b2);
-  for (int i = 0; i < n + m; i++) rsum[i] += ans[i];
+  for (int i = 0; i < n + m - 1; i++) rsum[i] += ans[i];
   ans = multiply(a3, b3);
-  for (int i = 0; i < n + m; i++) rsum[i] += ans[i];
-  cout << *max_element(rsum + m - 1, rsum + n + m) << '\n';
+  for (int i = 0; i < n + m - 1; i++) rsum[i] += ans[i];
+  cout << *max_element(rsum + m - 1, rsum + n + m - 1) << '\n';
 }

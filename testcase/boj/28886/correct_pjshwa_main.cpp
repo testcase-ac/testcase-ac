@@ -46,8 +46,8 @@ void solve() {
       int ddis = abs(fdis - bdis);
       if (ddis > 2) return cout << "NO\n", void();
       if (ddis == 2) {
-        if (fdis < bdis) ++V[f + 1], ++V[b - 1];
-        else ++V[f - 1], ++V[b + 1];
+        if (fdis < bdis) ++V[f + 1], ++V[b + 1];
+        else ++V[f - 1], ++V[b - 1];
       }
     }
   }

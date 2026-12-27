@@ -20,6 +20,7 @@ int rec(int l, int r) {
     int rep = 1, val = rec(l, l + len - 1);
     while (1) {
       ret = min(ret, rec(l + len * rep, r) + 2 + val + (int)to_string(rep).size());
+      if (l + len * (rep + 1) - 1 > r) break;
       int ok = 1;
       for (int i = 0; i < len; ++i) ok &= S[l + i] == S[l + i + len * rep];
       if (!ok) break;

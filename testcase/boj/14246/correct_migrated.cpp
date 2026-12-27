@@ -31,11 +31,11 @@ int main()
         }
         else
         {
-            sum += nums[r++];
-            if (r > n) // 범위를 벗어난 경우
+            if (r == n) // 범위를 벗어난 경우
             {
                 break;
             }
+            sum += nums[r++];
         }
     }
     cout << answer;

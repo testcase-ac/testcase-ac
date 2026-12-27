@@ -14,7 +14,7 @@ void solve() {
 	}
     for(char c='0'; c<='9'; c++) {
         if(curr.find(c) == string::npos) {
-        	if(!curr.empty() && op[curr.size()-1] == '>' ? curr.back()<c : curr.back()>c) {
+        	if(!curr.empty() && (op[curr.size()-1] == '>' ? curr.back()<c : curr.back()>c)) {
         	    continue;
         	}
         	curr.push_back(c);

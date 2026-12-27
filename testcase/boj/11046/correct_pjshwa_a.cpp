@@ -29,7 +29,7 @@ class StringWP {
 
 public:
   StringWP(string& s) {
-    n = (s.size() << 1) + 1;
+    n = max(0, ((int)s.size() << 1) - 1);
     str.resize(n);
     plen.resize(n);
 
@@ -42,7 +42,7 @@ public:
   }
 
   StringWP(vector<int>& s) {
-    n = (s.size() << 1) + 1;
+    n = max(0, ((int)s.size() << 1) - 1);
     str.resize(n);
     plen.resize(n);
 

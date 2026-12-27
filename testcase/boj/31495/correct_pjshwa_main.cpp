@@ -10,11 +10,11 @@ void fast_io() {
 void solve() {
   string S; getline(cin, S);
 
-  if (S.back() != '"') return cout << "CE\n", void();
+  if (S.empty() || S.back() != '"') return cout << "CE\n", void();
   S.pop_back();
   reverse(S.begin(), S.end());
 
-  if (S.back() != '"') return cout << "CE\n", void();
+  if (S.empty() || S.back() != '"') return cout << "CE\n", void();
   S.pop_back();
   reverse(S.begin(), S.end());
 

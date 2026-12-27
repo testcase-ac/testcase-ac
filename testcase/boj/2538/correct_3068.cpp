@@ -63,8 +63,8 @@ int32_t main() {
 			sum += dist(arr[j-1], arr[j]);
 			j++;
 		}
-		sum += dist(arr[j-1], arr[j]);
 		if(j < 2*n) {
+			sum += dist(arr[j-1], arr[j]);
 			//printf("at i=%d, j=%d, sum = %d, edge_dist=%d\n", i, j, sum, edge_dist(arr[i-1], arr[j]));
 			sum += edge_dist(arr[i-1], arr[j]);
 			ans = max(sum, ans);

@@ -26,7 +26,7 @@ int32_t main() {
         for(int j=0; j<=N; j++) {
             if(dp[i][j] == make_pair(-1ll, -1ll)) continue;
             int p = i+j;
-            if(!nxt[p]) continue;
+            if(p >= 2*N || !nxt[p]) continue;
             int len = nxt[p] - p;
             if(i + len <= N) {
                 dp[i+len][j] = {i, j};

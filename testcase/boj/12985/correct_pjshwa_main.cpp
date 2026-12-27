@@ -39,8 +39,8 @@ void solve() {
 
   ll ans = 0;
   for (auto& [v, x] : A) {
-    ll lcnt = C.query(0, x - 1), rcnt = C.query(x + 1, MAX);
-    ll tdis = (lcnt * x) - S.query(0, x - 1) + S.query(x + 1, MAX) - (rcnt * x);
+    ll lcnt = C.query(0, x - 1), rcnt = C.query(x + 1, MAX - 1);
+    ll tdis = (lcnt * x) - S.query(0, x - 1) + S.query(x + 1, MAX - 1) - (rcnt * x);
     ans += tdis * v;
 
     C.update(x, C.query(x, x) + 1);
