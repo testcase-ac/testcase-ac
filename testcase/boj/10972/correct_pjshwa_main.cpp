@@ -20,6 +20,10 @@ bool next_permutation(int size, int* array){
 		}
 	}
 
+	if(smaller_element_index == -1){
+		return false;
+	}
+
 	// printf("%d\n", array[smaller_element_index]);
 
 	for(int i = smaller_element_index + 1; i < size; i++){
@@ -27,10 +31,6 @@ bool next_permutation(int size, int* array){
 			smallest_element_on_rs = array[i];
 			smallest_element_on_rs_index = i;
 		}
-	}
-
-	if(smaller_element_index == -1){
-		return false;
 	}
 
 	// swap smaller_element_index - 1 and the smallest of right

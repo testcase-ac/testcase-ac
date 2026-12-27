@@ -19,7 +19,7 @@ void solve() {
     if (i % C == 0) X &= i;
     if (i % D == 0) X ^= i;
     if (i % E == 0) X |= i;
-    if (i % F == 0) X >>= i;
+    if (i % F == 0) X = i >= 64 ? 0 : X >> i;
   }
 
   cout << X << '\n';

@@ -32,7 +32,7 @@ void solve() {
   vis[si][sj][0] = true;
 
   while (!q.empty()) {
-    auto& [i, j, d, c] = q.front();
+    auto [i, j, d, c] = q.front();
     q.pop();
 
     if (board[i][j] == 'R') return cout << c << '\n', void();

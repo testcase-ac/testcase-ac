@@ -37,7 +37,7 @@ int main() {
     cin >> x;
     for (int e : t) {
       auto it = lower_bound(ab.begin(), ab.end(), make_tuple(-(e + x), -INF, -INF));
-      if (get<0>(*it) == -(e + x)) {
+      if (it != ab.end() && get<0>(*it) == -(e + x)) {
         cout << get<1>(*it) << ' ' << get<2>(*it) << ' ' << e << ' ' << x;
         return 0;
       }

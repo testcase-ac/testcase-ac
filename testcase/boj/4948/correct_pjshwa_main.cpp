@@ -10,7 +10,7 @@ void FastIO() {
 int main() {
   FastIO();
   const int MAX = 123456 * 2;
-  int n, lp[MAX+1], pc[MAX+1];
+  int n, lp[MAX+1] = {}, pc[MAX+1];
   vector<int> pr;
 
   int primes_cnt_till_now = 0;

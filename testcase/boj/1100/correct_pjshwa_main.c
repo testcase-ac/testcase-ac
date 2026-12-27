@@ -1,7 +1,7 @@
 #include <stdio.h>
 
 int main(void){
-    char chess[8][8];
+    char chess[8][9];
     
     for(int i = 0; i < 7; i++){
         scanf("%s\n", chess[i]);

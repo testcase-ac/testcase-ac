@@ -31,7 +31,7 @@ int main() {
     sort(as.begin(), as.end());
 
     while (y) {
-      if (*lower_bound(as.begin(), as.end(), y) == y) {
+      if (binary_search(as.begin(), as.end(), y)) {
         cout << y << '\n';
         break;
       }

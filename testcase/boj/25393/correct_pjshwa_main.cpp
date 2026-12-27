@@ -28,10 +28,9 @@ void solve() {
 
     if (binary_search(ss.begin(), ss.end(), pii(li, ri))) cout << 1;
     else {
-      if (
-        lower_bound(ss.begin(), ss.end(), pii(li, ri))->first == li &&
-        lower_bound(es.begin(), es.end(), pii(ri, -li))->first == ri
-      ) cout << 2;
+      auto it1 = lower_bound(ss.begin(), ss.end(), pii(li, ri));
+      auto it2 = lower_bound(es.begin(), es.end(), pii(ri, -li));
+      if (it1 != ss.end() && it1->first == li && it2 != es.end() && it2->first == ri) cout << 2;
       else cout << -1;
     }
     cout << '\n';

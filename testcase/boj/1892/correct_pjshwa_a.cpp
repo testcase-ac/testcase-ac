@@ -56,7 +56,7 @@ int main() {
     for (int i = 1; i <= K; ++i) pw *= 3ULL;
     ll pw2 = 1;
     Fraction ans(1, pw);
-    for (ll i = K; i < 2 * K - 1; ++i) {
+    for (ll i = K; i < 2 * K - 1 && i <= N; ++i) {
         f[i] = Fraction(comb(i - 1, K - 1) * pw2, pw);
         pw *= 3ULL; pw2 *= 2ULL;
     }

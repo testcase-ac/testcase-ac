@@ -13,7 +13,7 @@ ll cdist[MAX], ban[MAX + 1], vis[MAX];
 vector<tll> adj[MAX], adj_inv[MAX];
 
 void dijk(int s) {
-  fill(cdist, cdist + MAX + 1, INF);
+  fill(cdist, cdist + MAX, INF);
   cdist[s] = 0;
 
   priority_queue<pll, vector<pll>, greater<pll>> pq;

@@ -7,7 +7,7 @@ void fast_io() {
   cin.tie(nullptr)->sync_with_stdio(false);
 }
 
-const int MAXN = 1000;
+const int MAXN = 1001;
 vector<int> adj[MAXN];
 int ma[MAXN], mb[MAXN];
 bool vis[MAXN];

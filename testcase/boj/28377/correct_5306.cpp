@@ -8,9 +8,10 @@ void chk_merge(auto it) {
     if(nxt == st.end()) return;
     if(nxt->first == it->second + 1) {
         // printf("  * insert %d %d, erase %d %d / %d %d\n", it->first, nxt->second, it->first, it->second, nxt->first, nxt->second);
+        pair<int, int> merged = {it->first, nxt->second};
         st.erase(nxt);
         st.erase(it);
-        st.insert({it->first, nxt->second});
+        st.insert(merged);
     }
 }
 int32_t main() {

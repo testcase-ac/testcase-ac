@@ -21,7 +21,7 @@ struct PersistentSegTree {
     }
 
     int init(int sz, int q_resv) {
-        this->log2n = 32 - __builtin_clz(sz-1);
+        this->log2n = sz <= 1 ? 0 : 32 - __builtin_clz(sz-1);
         this->n = 1 << log2n;
 
         nodes.reserve(q_resv*log2n + 10);

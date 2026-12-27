@@ -19,7 +19,7 @@ int main() {
     cin >> n;
     while (n) {
       lbp = lower_bound(fib, fib + 43, n);
-      if (*lbp != n) lbp--;
+      if (lbp == fib + 43 || *lbp != n) lbp--;
       ans = (*lbp);
       n -= ans;
       answers.push(ans);

@@ -20,7 +20,7 @@ int main() {
 		if(i*(i+1)/2 >= 1000) break;
 		T.push_back(i*(i+1)/2);
 	}
-	bool able[1001];
+	bool able[1001] = {};
 	int s = sz(T);
 	rep(i, s) {
 		rep(j, s) {

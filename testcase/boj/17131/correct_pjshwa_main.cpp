@@ -119,7 +119,7 @@ int main() {
   }
 
   ll ans = 0;
-  for (int i = 0; i <= MAX; i++) {
+  for (int i = 0; i < MAX; i++) {
     for (int e : ys[i]) sr.dec(e);
 
     for (int e : ys[i]) {

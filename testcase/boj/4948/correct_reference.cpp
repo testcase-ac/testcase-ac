@@ -9,8 +9,8 @@ using namespace std;
 
 char *isPrime;
 void calcIsPrimeTo(int size) {
-	isPrime = (char *)malloc(size);
-	memset(isPrime, 1, sizeof(char) * size);
+	isPrime = (char *)malloc(size + 1);
+	memset(isPrime, 1, sizeof(char) * (size + 1));
 	isPrime[0] = 0;
 	isPrime[1] = 0;
 	int p=2;
