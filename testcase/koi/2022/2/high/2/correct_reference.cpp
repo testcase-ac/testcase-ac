@@ -4,7 +4,7 @@
 
 using namespace std;
 
-vector<int> P = {-1};
+vector<int> P = {0};
 queue<int> S[300009];
 int A[300009], C[300009], X[300009], L;
 bool used[300009];

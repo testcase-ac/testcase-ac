@@ -8,7 +8,7 @@ bool dfs(int r, int c) {
 	if(c == C-1) return 1;
 	for(int i=0; i<3; i++) {
 		int tr = r+dr[i], tc = c+1;
-		if(!seen[tr][tc] && arr[tr][tc] == '.') {
+		if(tr >= 0 && tr < R && !seen[tr][tc] && arr[tr][tc] == '.') {
 			if(dfs(tr, tc))
 				return 1;
 		}

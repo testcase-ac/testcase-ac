@@ -13,6 +13,7 @@ ll C(int n, int k) {
 }
 
 ll f(int n, int k) {
+  if (k < 0) return 0;
   if (k == 0) return 1;
   if (n <= 1) return 0;
   if (d[n][k] != -1) return d[n][k];

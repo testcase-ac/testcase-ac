@@ -22,7 +22,7 @@ int main(void){
       b[j] = (c_i % 10) + 48;
     }
 
-    while (curry && j >= 0) {
+    while (curry && j > 0) {
       j--;
       c_i = b[j] - 48 + 1;
       curry = c_i / 10;
@@ -42,7 +42,7 @@ int main(void){
       a[j] = (c_i % 10) + 48;
     }
 
-    while (curry && j >= 0) {
+    while (curry && j > 0) {
       j--;
       c_i = a[j] - 48 + 1;
       curry = c_i / 10;

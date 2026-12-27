@@ -29,7 +29,7 @@ int32_t main() {
 	int ans = LLONG_MIN;
 	for(int t=1; t<=n; t++) {
 		acc[0] = dp[0][t];
-		for(int i=0; i<=hmx; i++) {
+		for(int i=1; i<=hmx; i++) {
 			acc[i] = acc[i-1]+dp[i][t];
 		}
 		for(int i=0; i<=hmx; i++) {

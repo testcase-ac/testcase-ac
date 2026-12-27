@@ -12,7 +12,7 @@ int main(){
         return 0;
     }
     for(int i = 2; i <= n; i++){
-        for(int j = 0; j < n; j++) C[i] = (C[i] + C[j] * C[i-1-j]) % mod;
+        for(int j = 0; j < i; j++) C[i] = (C[i] + C[j] * C[i-1-j]) % mod;
     }
     cout << C[n-2] << ' ';
     if(n & 1){

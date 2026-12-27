@@ -4,7 +4,7 @@ const int MX = 1e5+2, SQ = 317;
 struct info {
 	int l, r, i;
 };
-int a[MX], cnt[MX], cnt2[MX], ans[MX], cans;
+int a[MX], cnt[2 * MX], cnt2[MX], ans[MX], cans;
 info qry[MX];
 void add(int t) {
 	cnt2[cnt[t]]--;
@@ -27,6 +27,7 @@ int main() {
 	cnt2[0] = n;
 	for(int i=1; i<=n; i++) {
 		cin >> a[i];
+		a[i] += 100000;
 	}
 	for(int i=0; i<q; i++) {
 		int l, r;

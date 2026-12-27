@@ -19,8 +19,9 @@ ll dfs(int i, int j, int t) {
   ll ret = 0;
   for (int k = 0; k < 8; ++k) {
     int ni = i + dx[k], nj = j + dy[k];
+    if (ni < 0 || ni >= MAXN || nj < 0 || nj >= MAXN) continue;
     int nt = t + (A[ni][nj] == 1 ? 0 : 1);
-    if (ni < 0 || ni >= MAXN || nj < 0 || nj >= MAXN || nt >= MAXT) continue;
+    if (nt >= MAXT) continue;
     if (cdist[ni][nj][nt] == cdist[i][j][t] + 1) ret += dfs(ni, nj, nt);
   }
   return dp[i][j][t] = ret;

@@ -8,7 +8,7 @@ int t = 2;
 queue<int> que;
 
 void update(int i, ll f) {
-	if(i > MX) return;
+	if(i < 0 || i > MX) return;
 	if(!seen[i].first) {
 		seen[i].first = t;
 		seen[i].second = f;

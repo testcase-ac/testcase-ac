@@ -71,10 +71,12 @@ int32_t main() {
                 anscnt = cnt;
             } 
         }
-        int cnt = buk_cnt(prep[lb+1][rb-1], l, r);
-        if(cnt > anscnt || (cnt == anscnt && ans < prep[lb+1][rb-1])) {
-            ans = prep[lb+1][rb-1];
-            anscnt = cnt;
+        if(lb + 1 <= rb - 1) {
+            int cnt = buk_cnt(prep[lb+1][rb-1], l, r);
+            if(cnt > anscnt || (cnt == anscnt && ans < prep[lb+1][rb-1])) {
+                ans = prep[lb+1][rb-1];
+                anscnt = cnt;
+            }
         }
         cout << V[ans] << '\n';
     }

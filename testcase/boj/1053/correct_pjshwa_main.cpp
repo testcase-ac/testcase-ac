@@ -12,8 +12,8 @@ int n;
 int d[MAX + 1][MAX + 1];
 
 int rec(int l, int r) {
+  if (l >= r) return 0;
   if (d[l][r] != -1) return d[l][r];
-  if (l > r) return d[l][r] = 0;
 
   if (u[l] == u[r]) return d[l][r] = rec(l + 1, r - 1);
   else {

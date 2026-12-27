@@ -8,7 +8,7 @@ void dfs(int i) {
     seen[i] = 1;
     if(nxt[i] >= 0 && seen[nxt[i]] == 2) { // alrdy done
         dist[i] = dist[nxt[i]] + 1;
-    } else if(seen[nxt[i]] == 1 || nxt[i] == -1) { // backedge, cycle
+    } else if(nxt[i] == -1 || seen[nxt[i]] == 1) { // backedge, cycle
         if(nxt[i] == -1) {
             dist[i] = 1;
         } else {

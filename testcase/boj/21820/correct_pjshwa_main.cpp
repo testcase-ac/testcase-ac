@@ -11,6 +11,7 @@ int c[MAX];
 ll n, l;
 
 bool hpossible(int h) {
+  if (h == 0) return true;
   if (h > n) return false;
 
   ll cnt = 0;

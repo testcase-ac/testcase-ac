@@ -24,7 +24,7 @@ int32_t main() {
 	}
 	int ans = 0;
 	for(int x=0; x<MX; x++) {
-		for(int y=0; y<MX; y++) {
+		for(int y=1; y<MX; y++) {
 			if(diag[x][y]) {
 				repl(diag[x+1][y+1], diag[x][y]-1);
 				repl(diag[x+1][y-1], diag[x][y]-1);

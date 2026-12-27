@@ -12,7 +12,7 @@ int main() {
 
   int n, m;
   cin >> n >> m;
-  for (int i = 0; i < min(n, m); i++) d[i] = 1;
-  for (int i = min(n, m); i <= n; i++) d[i] = (d[i - 1] + d[i - m]) % MOD;
+  for (int i = 0; i < min(n + 1, m); i++) d[i] = 1;
+  for (int i = m; i <= n; i++) d[i] = (d[i - 1] + d[i - m]) % MOD;
   cout << d[n];
 }

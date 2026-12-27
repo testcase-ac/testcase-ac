@@ -68,6 +68,7 @@ int main() {
         break;
       }
     }
+    if (di == -1) return cout << "success\n", 0;
     mark_all(c[ci], c[di]);
 
     if (cnt == n) return cout << "success\n", 0;

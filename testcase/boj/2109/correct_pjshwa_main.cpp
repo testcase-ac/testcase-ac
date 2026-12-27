@@ -14,7 +14,7 @@ int main() {
   sort(sch, sch + n);
 
   priority_queue<int> pq;
-  int days = sch[n - 1].first, k = n - 1, ans = 0;
+  int days = n ? sch[n - 1].first : 0, k = n - 1, ans = 0;
 
   while (days) {
     while (k >= 0 && sch[k].first >= days) pq.push(sch[k--].second);

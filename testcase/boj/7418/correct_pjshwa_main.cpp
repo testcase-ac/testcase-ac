@@ -18,8 +18,9 @@ bool cmpl(char c1, char c2) {
 }
 
 int rec(int l, int r) {
+  if (l > r) return 0;
   if (dp[l][r] != -1) return dp[l][r];
-  if (l >= r) return dp[l][r] = l == r;
+  if (l == r) return dp[l][r] = 1;
 
   int ret = INF;
   if (cmpl(S[l], S[r])) ret = min(ret, rec(l + 1, r - 1));
@@ -39,7 +40,7 @@ void trace(int l, int r) {
     return;
   }
 
-  if (cmpl(S[l], S[r]) && dp[l][r] == dp[l + 1][r - 1]) {
+  if (cmpl(S[l], S[r]) && dp[l][r] == rec(l + 1, r - 1)) {
     cout << S[l];
     trace(l + 1, r - 1);
     cout << S[r];

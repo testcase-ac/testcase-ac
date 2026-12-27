@@ -20,7 +20,7 @@ int main() {
 
     bool mark = false;
     int fi = 3 * i, fj = 3 * j;
-    if (board[fi + 1][fj - 1] == '#') board[fi + 1][fj] = '#', mark = true;
+    if (fj > 0 && board[fi + 1][fj - 1] == '#') board[fi + 1][fj] = '#', mark = true;
     if (board[fi + 1][fj + 3] == '#') board[fi + 1][fj + 2] = '#', mark = true;
     if (board[fi + 3][fj + 1] == '#') board[fi + 2][fj + 1] = '#', mark = true;
     if (fi > 0 && board[fi - 1][fj + 1] == '#') board[fi][fj + 1] = '#', mark = true;

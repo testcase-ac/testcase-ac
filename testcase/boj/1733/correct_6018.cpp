@@ -54,6 +54,7 @@ int main() {
 			continue;
 		}
 		if(mp.count(arr[i])) {
+			if(mp[arr[i]] == -1) { cout << "-1\n"; return 0; }
 			go(mp[arr[i]], arr[i].first);
 			go(i, arr[i].second);
 			mp[arr[i]] = -1;

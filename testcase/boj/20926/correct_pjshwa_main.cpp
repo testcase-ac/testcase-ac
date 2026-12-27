@@ -39,6 +39,7 @@ void solve() {
         for (int nk = 0; nk < 4; nk++) {
           if (pk == nk) continue;
           int ni = i + dx[nk], nj = j + dy[nk];
+          if (ni < 0 || ni >= N || nj < 0 || nj >= M) continue;
           graph[i][j][pk].push_back({ni, nj, nk, cost});
         }
       }
