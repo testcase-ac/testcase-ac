@@ -69,7 +69,7 @@ func (iv *inputVerifier) verify(ctx context.Context, input testInput) {
 	if iv.validator == nil {
 		return
 	}
-	result := iv.runner.run(ctx, *iv.validator, input.Content, nil, helperLimits())
+	result := iv.runner.run(ctx, *iv.validator, input.Content, nil, executor.HelperLimitsFor(*iv.validator))
 	if !result.Success || result.ReturnCode != 0 {
 		iv.report.addExecution(StageValidator, input.Filename, input.Seed, "validator rejected testcase", result)
 		return
@@ -136,7 +136,7 @@ func (states rejectedSolutionStates) verifyInput(ctx context.Context, iv *inputV
 		}
 		output := util.CleanStdout(result.Stdout, "no")
 		if iv.checker != nil {
-			result := iv.runner.runChecker(ctx, *iv.checker, input.Content, output, jury, helperLimits())
+			result := iv.runner.runChecker(ctx, *iv.checker, input.Content, output, jury, executor.HelperLimitsFor(*iv.checker))
 			if !result.Success {
 				iv.report.addInputExecution(StageChecker, iv.problem.Checker.Filename, input, fmt.Sprintf("checker failed while judging rejected solution %s", rejected.Filename), result)
 				continue
@@ -204,7 +204,7 @@ func (iv *inputVerifier) verifyInputAgainstAnswerFile(ctx context.Context, input
 	jury := util.CleanStdout(input.Answer.Content, "no")
 	usableForJudging := true
 	if iv.checker != nil {
-		result := iv.runner.runChecker(ctx, *iv.checker, input.Content, jury, jury, helperLimits())
+		result := iv.runner.runChecker(ctx, *iv.checker, input.Content, jury, jury, executor.HelperLimitsFor(*iv.checker))
 		if !result.Success || result.Verdict != contracts.VerdictAccepted {
 			iv.report.addInputExecution(StageChecker, iv.problem.Checker.Filename, input, fmt.Sprintf("checker rejected answer file %s against itself", input.Answer.Filename), result)
 			usableForJudging = false
@@ -224,7 +224,7 @@ func (iv *inputVerifier) verifyInputAgainstAnswerFile(ctx context.Context, input
 		}
 		output := util.CleanStdout(result.Stdout, "no")
 		if iv.checker != nil {
-			result := iv.runner.runChecker(ctx, *iv.checker, input.Content, output, jury, helperLimits())
+			result := iv.runner.runChecker(ctx, *iv.checker, input.Content, output, jury, executor.HelperLimitsFor(*iv.checker))
 			if !result.Success || result.Verdict != contracts.VerdictAccepted {
 				iv.report.addInputExecution(StageCorrectConsistency, correct.Filename, input, fmt.Sprintf("correct solution output was rejected by checker against answer file %s", input.Answer.Filename), result)
 				usableForJudging = false
@@ -254,7 +254,7 @@ func (iv *inputVerifier) verifyInputAgainstPrimaryCorrect(ctx context.Context, i
 
 	usableForJudging := primaryOK
 	if primaryOK && iv.checker != nil {
-		result := iv.runner.runChecker(ctx, *iv.checker, input.Content, jury, jury, helperLimits())
+		result := iv.runner.runChecker(ctx, *iv.checker, input.Content, jury, jury, executor.HelperLimitsFor(*iv.checker))
 		if !result.Success || result.Verdict != contracts.VerdictAccepted {
 			iv.report.addInputExecution(StageChecker, iv.problem.Checker.Filename, input, "checker rejected identical participant and jury output", result)
 			usableForJudging = false
@@ -277,7 +277,7 @@ func (iv *inputVerifier) verifyInputAgainstPrimaryCorrect(ctx context.Context, i
 		}
 		output := util.CleanStdout(result.Stdout, "no")
 		if iv.checker != nil {
-			result := iv.runner.runChecker(ctx, *iv.checker, input.Content, output, jury, helperLimits())
+			result := iv.runner.runChecker(ctx, *iv.checker, input.Content, output, jury, executor.HelperLimitsFor(*iv.checker))
 			if !result.Success || result.Verdict != contracts.VerdictAccepted {
 				iv.report.addInputExecution(StageCorrectConsistency, correct.Filename, input, "correct solution output was rejected by checker", result)
 			}

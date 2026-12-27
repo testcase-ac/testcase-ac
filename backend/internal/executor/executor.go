@@ -40,9 +40,10 @@ const (
 	minNativeVirtualMemoryMB = 64
 	// Bounds waiting on stdout/stderr pipes after process exit or cancellation
 	// (if an escaped descendant keeps pipes open, exec.ErrWaitDelay maps to RTE).
-	processWaitDelay       = 500 * time.Millisecond
-	sanitizeTimeMultiplier = 3
-	sanitizeMinStackMB     = 256
+	processWaitDelay                = 500 * time.Millisecond
+	sanitizeTimeMultiplier          = 3
+	sanitizedHelperEffectiveSeconds = 60
+	sanitizeMinStackMB              = 256
 )
 
 var (
@@ -216,6 +217,18 @@ func DefaultRunLimits() Limits {
 // BOJ 25687's max case checks two 30,890,896-byte outputs and measured about 3s in the Docker runtime.
 func HelperLimits() Limits {
 	return Limits{TimeSeconds: 5, MemoryMB: 1024}
+}
+
+// HelperLimitsFor returns helper limits for a compiled validator or checker.
+// Standard testlib per-byte stream reads incur ~10-14x overhead under ASan/UBSan/_GLIBCXX_ASSERTIONS
+// (e.g. BOJ 1616's 79 MB x 2 outputs take ~2s under -O2 vs ~26s sanitized), so sanitized C/C++
+// helpers receive extra time headroom (60s effective) while normal -O2 stays strictly at 5s.
+func HelperLimitsFor(program CompiledProgram) Limits {
+	limits := HelperLimits()
+	if program.Sanitized {
+		limits.TimeSeconds = sanitizedHelperEffectiveSeconds / sanitizeTimeMultiplier
+	}
+	return limits
 }
 
 func Compile(ctx context.Context, source Source) CompileResult {

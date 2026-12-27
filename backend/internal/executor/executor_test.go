@@ -913,4 +913,16 @@ int main() {
 			t.Fatalf("sanitized Run() = %+v, want AC under scaled timeout", res)
 		}
 	})
+
+	t.Run("HelperLimitsFor grants extra headroom only to sanitized helpers", func(t *testing.T) {
+		normal := CompiledProgram{Language: contracts.LanguageCpp23, Sanitized: false}
+		sanitized := CompiledProgram{Language: contracts.LanguageCpp23, Sanitized: true}
+
+		if got := EffectiveLimits(normal, HelperLimitsFor(normal)); got.TimeSeconds != HelperLimits().TimeSeconds {
+			t.Fatalf("normal EffectiveLimits(HelperLimitsFor) = %v, want %v", got.TimeSeconds, HelperLimits().TimeSeconds)
+		}
+		if got := EffectiveLimits(sanitized, HelperLimitsFor(sanitized)); got.TimeSeconds != sanitizedHelperEffectiveSeconds {
+			t.Fatalf("sanitized EffectiveLimits(HelperLimitsFor) = %v, want %v", got.TimeSeconds, float64(sanitizedHelperEffectiveSeconds))
+		}
+	})
 }

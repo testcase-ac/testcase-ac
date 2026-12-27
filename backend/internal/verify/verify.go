@@ -361,10 +361,6 @@ func generatorLimits() executor.Limits {
 	return executor.Limits{TimeSeconds: generatorTimeoutSeconds, MemoryMB: helperMemoryMB, StdoutBytes: MaxGeneratedTestcaseBytes, StderrBytes: executor.MaxRunStderrBytes}
 }
 
-func helperLimits() executor.Limits {
-	return executor.HelperLimits()
-}
-
 func validGeneratedSize(report *VerifyReport, stage Stage, filename string, seed *int, output string) bool {
 	if len(output) > MaxGeneratedTestcaseBytes {
 		report.AddFinding(SeverityError, stage, filename, seed, fmt.Sprintf("generated testcase exceeds %d bytes", MaxGeneratedTestcaseBytes), "", "")
