@@ -21,8 +21,14 @@ import (
 
 type commandResult struct {
 	AffectedProblemDirs      []string `json:"affectedProblemDirs"`
+	SanitizeProblemDirs      []string `json:"sanitizeProblemDirs"`
 	UnsupportedRegistryPaths []string `json:"unsupportedRegistryPaths"`
 	UnownedTestcasePaths     []string `json:"unownedTestcasePaths"`
+}
+
+type changedEntry struct {
+	Path   string
+	Status string
 }
 
 func main() {
@@ -50,7 +56,7 @@ func run(args []string, output io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("index testcase paths: %w", err)
 	}
-	changed, err := gitChangedPaths(*repoRoot, *base)
+	changed, err := gitChangedEntries(*repoRoot, *base)
 	if err != nil {
 		return err
 	}
@@ -92,41 +98,45 @@ func run(args []string, output io.Writer) error {
 	return nil
 }
 
-// gitChangedPaths returns repository-relative paths changed from base to HEAD.
-// The -z flag makes Git delimit paths with NUL, so newlines and other unusual
-// path characters remain unambiguous.
-func gitChangedPaths(repoRoot, base string) ([]string, error) {
+// gitChangedEntries returns repository-relative paths and git status codes changed from base to HEAD.
+// The -z flag makes Git delimit status and path tokens with NUL, so unusual path characters remain unambiguous.
+func gitChangedEntries(repoRoot, base string) ([]changedEntry, error) {
 	output, err := exec.Command(
-		"git", "-C", repoRoot, "diff", "--name-only", "-z", "--no-renames", base, "HEAD", "--",
+		"git", "-C", repoRoot, "diff", "--name-status", "-z", "--no-renames", base, "HEAD", "--",
 	).CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("list changed paths: %w: %s", err, strings.TrimSpace(string(output)))
 	}
 	parts := bytes.Split(output, []byte{0})
-	paths := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if len(part) > 0 {
-			paths = append(paths, string(part))
+	entries := make([]changedEntry, 0, len(parts)/2)
+	for i := 0; i+1 < len(parts); i += 2 {
+		status := string(parts[i])
+		filePath := string(parts[i+1])
+		if status == "" || filePath == "" {
+			continue
 		}
+		entries = append(entries, changedEntry{Path: filePath, Status: status})
 	}
-	return paths, nil
+	return entries, nil
 }
 
-// selectProblems combines repository-relative changed paths with the current
-// testcase-relative target index and returns sorted affected, unsupported
-// registry, and unowned paths. It expects findProblemDirForPath to return ""
-// when a path has no current owning problem.
+// selectProblems combines repository-relative changed entries with the current
+// testcase-relative target index and returns sorted affected, sanitizable,
+// unsupported registry, and unowned paths. It expects findProblemDirForPath to
+// return "" when a path has no current owning problem.
 func selectProblems(
-	changedPaths []string,
+	changedEntries []changedEntry,
 	logicalToPhysical map[string]string,
 	findProblemDirForPath func(string) (string, error),
 	isDeletedUnsupported func(string) (bool, error),
 ) (commandResult, error) {
 	affected := map[string]bool{}
+	sanitize := map[string]bool{}
 	unsupportedRegistries := map[string]bool{}
 	unowned := map[string]bool{}
 
-	for _, changedPath := range changedPaths {
+	for _, entry := range changedEntries {
+		changedPath := entry.Path
 		if !strings.HasPrefix(changedPath, "testcase/") {
 			continue
 		}
@@ -150,10 +160,14 @@ func selectProblems(
 		if err != nil {
 			return commandResult{}, err
 		}
+		sanitizableChange := entry.Status != "D" && isSanitizableCppFile(changedPath)
 		if problemDir == "" {
 			unowned[changedPath] = true
 		} else {
 			affected[problemDir] = true
+			if sanitizableChange {
+				sanitize[problemDir] = true
+			}
 		}
 
 		logicalPath := strings.TrimPrefix(changedPath, "testcase/")
@@ -165,21 +179,39 @@ func selectProblems(
 			if consumerTarget != physicalPath {
 				continue
 			}
-			problemDir, err := findProblemDirForPath("testcase/" + consumerPath)
+			consumerRepoPath := "testcase/" + consumerPath
+			problemDir, err := findProblemDirForPath(consumerRepoPath)
 			if err != nil {
 				return commandResult{}, err
 			}
 			if problemDir != "" {
 				affected[problemDir] = true
+				if sanitizableChange && isSanitizableCppFile(consumerRepoPath) {
+					sanitize[problemDir] = true
+				}
 			}
 		}
 	}
 
 	return commandResult{
 		AffectedProblemDirs:      sortedKeys(affected),
+		SanitizeProblemDirs:      sortedKeys(sanitize),
 		UnsupportedRegistryPaths: sortedKeys(unsupportedRegistries),
 		UnownedTestcasePaths:     sortedKeys(unowned),
 	}, nil
+}
+
+func isSanitizableCppFile(repoPath string) bool {
+	name := path.Base(repoPath)
+	ext := strings.ToLower(path.Ext(name))
+	if ext != ".c" && ext != ".cpp" {
+		return false
+	}
+	return name == "validator.cpp" ||
+		name == "checker.cpp" ||
+		loader.IsRoleFile(name, "correct") ||
+		loader.IsRoleFile(name, "generator") ||
+		loader.IsRoleFile(name, "singlegen")
 }
 
 func isUnsupportedRegistryPath(repoPath string) bool {

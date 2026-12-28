@@ -38,6 +38,8 @@ jobs:
             > changed-problems.json
           echo "Affected problem directories:"
           jq -r '.affectedProblemDirs[] | "  \(.)"' changed-problems.json
+          echo "Sanitize problem directories (added/updated C/C++):"
+          jq -r '.sanitizeProblemDirs[] | "  \(.)"' changed-problems.json
           echo "Unsupported registry files:"
           jq -r '.unsupportedRegistryPaths[] | "  \(.)"' changed-problems.json
           echo "Unowned testcase paths:"
@@ -66,4 +68,25 @@ jobs:
           status=0
           VERIFY_REPORT_JSON=verify-report.json ./tests/verify/run_problems.sh "${problem_dirs[@]}" || status=$?
           node ./tests/verify/write_summary.mjs verify-report.json
+          exit "${status}"
+
+      - name: Sanitize changed C/C++ problems
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t sanitize_dirs < <(jq -r '.sanitizeProblemDirs[]' changed-problems.json)
+          if [ "${#sanitize_dirs[@]}" -eq 0 ]; then
+            echo "No added or updated C/C++ problem files detected; skipping --sanitize check."
+            exit 0
+          fi
+          printf 'Problem directories selected for --sanitize check:\n'
+          printf '  %s\n' "${sanitize_dirs[@]}"
+          status=0
+          VERIFY_REPORT_JSON=sanitize-report.json ./tests/verify/run_problems.sh --sanitize "${sanitize_dirs[@]}" || status=$?
+          if [ -s sanitize-report.json ]; then
+            node ./tests/verify/write_summary.mjs \
+              --title "Sanitizer Check" \
+              --annotate-errors \
+              sanitize-report.json
+          fi
           exit "${status}"

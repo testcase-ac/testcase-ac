@@ -14,23 +14,25 @@ import (
 func TestSelectProblems(t *testing.T) {
 	tests := []struct {
 		name                 string
-		changedPaths         []string
+		changedEntries       []changedEntry
 		logicalToPhysical    map[string]string
 		problemDirs          map[string]bool
 		deletedUnsupported   map[string]bool
 		wantAffected         []string
+		wantSanitize         []string
 		wantUnsupportedPaths []string
 		wantUnowned          []string
 	}{
 		{
-			name:         "nested KOI problem",
-			changedPaths: []string{"testcase/koi/2026/1/elem/3/validator.cpp"},
-			problemDirs:  map[string]bool{"testcase/koi/2026/1/elem/3": true},
-			wantAffected: []string{"testcase/koi/2026/1/elem/3"},
+			name:           "nested KOI problem",
+			changedEntries: []changedEntry{{Path: "testcase/koi/2026/1/elem/3/validator.cpp", Status: "M"}},
+			problemDirs:    map[string]bool{"testcase/koi/2026/1/elem/3": true},
+			wantAffected:   []string{"testcase/koi/2026/1/elem/3"},
+			wantSanitize:   []string{"testcase/koi/2026/1/elem/3"},
 		},
 		{
-			name:         "physical target and current consumer",
-			changedPaths: []string{"testcase/boj/B/validator.cpp"},
+			name:           "physical target and current consumer",
+			changedEntries: []changedEntry{{Path: "testcase/boj/B/validator.cpp", Status: "M"}},
 			logicalToPhysical: map[string]string{
 				"boj/B/validator.cpp": "boj/B/validator.cpp",
 				"boj/A/validator.cpp": "boj/B/validator.cpp",
@@ -40,33 +42,55 @@ func TestSelectProblems(t *testing.T) {
 				"testcase/boj/B": true,
 			},
 			wantAffected: []string{"testcase/boj/A", "testcase/boj/B"},
+			wantSanitize: []string{"testcase/boj/A", "testcase/boj/B"},
 		},
 		{
-			name:         "problem directory symlink",
-			changedPaths: []string{"testcase/koi/2020/1/high/1"},
-			problemDirs:  map[string]bool{"testcase/koi/2020/1/high/1": true},
-			wantAffected: []string{"testcase/koi/2020/1/high/1"},
+			name:           "problem directory symlink",
+			changedEntries: []changedEntry{{Path: "testcase/koi/2020/1/high/1", Status: "A"}},
+			problemDirs:    map[string]bool{"testcase/koi/2020/1/high/1": true},
+			wantAffected:   []string{"testcase/koi/2020/1/high/1"},
 		},
 		{
-			name:         "deleted file in surviving problem",
-			changedPaths: []string{"testcase/boj/1000/old.cpp"},
-			problemDirs:  map[string]bool{"testcase/boj/1000": true},
-			wantAffected: []string{"testcase/boj/1000"},
+			name:           "deleted C++ file in surviving problem skips sanitize",
+			changedEntries: []changedEntry{{Path: "testcase/boj/1000/correct_old.cpp", Status: "D"}},
+			problemDirs:    map[string]bool{"testcase/boj/1000": true},
+			wantAffected:   []string{"testcase/boj/1000"},
 		},
 		{
-			name:         "entirely deleted problem",
-			changedPaths: []string{"testcase/boj/1000/validator.cpp"},
-			wantUnowned:  []string{"testcase/boj/1000/validator.cpp"},
+			name: "rejected C++ and non-C++ edits skip sanitize",
+			changedEntries: []changedEntry{
+				{Path: "testcase/boj/1000/rejected_wa.cpp", Status: "A"},
+				{Path: "testcase/boj/1001/correct_main.py", Status: "M"},
+				{Path: "testcase/boj/1002/metadata.yaml", Status: "M"},
+				{Path: "testcase/boj/1003/correct_main.c", Status: "A"},
+			},
+			problemDirs: map[string]bool{
+				"testcase/boj/1000": true,
+				"testcase/boj/1001": true,
+				"testcase/boj/1002": true,
+				"testcase/boj/1003": true,
+			},
+			wantAffected: []string{"testcase/boj/1000", "testcase/boj/1001", "testcase/boj/1002", "testcase/boj/1003"},
+			wantSanitize: []string{"testcase/boj/1003"},
 		},
 		{
-			name:                 "unsupported registry and deleted unsupported problem",
-			changedPaths:         []string{"testcase/boj/unsupported.yaml", "testcase/boj/12096/metadata.yaml", "testcase/UNSUPPORTED.md"},
+			name:           "entirely deleted problem",
+			changedEntries: []changedEntry{{Path: "testcase/boj/1000/validator.cpp", Status: "D"}},
+			wantUnowned:    []string{"testcase/boj/1000/validator.cpp"},
+		},
+		{
+			name: "unsupported registry and deleted unsupported problem",
+			changedEntries: []changedEntry{
+				{Path: "testcase/boj/unsupported.yaml", Status: "M"},
+				{Path: "testcase/boj/12096/metadata.yaml", Status: "D"},
+				{Path: "testcase/UNSUPPORTED.md", Status: "M"},
+			},
 			deletedUnsupported:   map[string]bool{"testcase/boj/12096/metadata.yaml": true},
 			wantUnsupportedPaths: []string{"testcase/boj/unsupported.yaml"},
 		},
 		{
-			name:         "outside testcase",
-			changedPaths: []string{"backend/main.go"},
+			name:           "outside testcase",
+			changedEntries: []changedEntry{{Path: "backend/main.go", Status: "M"}},
 		},
 	}
 
@@ -86,12 +110,15 @@ func TestSelectProblems(t *testing.T) {
 				return tt.deletedUnsupported[filePath], nil
 			}
 
-			got, err := selectProblems(tt.changedPaths, tt.logicalToPhysical, findProblemDirForPath, isDeletedUnsupported)
+			got, err := selectProblems(tt.changedEntries, tt.logicalToPhysical, findProblemDirForPath, isDeletedUnsupported)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if !slices.Equal(got.AffectedProblemDirs, nonNil(tt.wantAffected)) {
 				t.Fatalf("affectedProblemDirs = %v, want %v", got.AffectedProblemDirs, tt.wantAffected)
+			}
+			if !slices.Equal(got.SanitizeProblemDirs, nonNil(tt.wantSanitize)) {
+				t.Fatalf("sanitizeProblemDirs = %v, want %v", got.SanitizeProblemDirs, tt.wantSanitize)
 			}
 			if !slices.Equal(got.UnsupportedRegistryPaths, nonNil(tt.wantUnsupportedPaths)) {
 				t.Fatalf("unsupportedRegistryPaths = %v, want %v", got.UnsupportedRegistryPaths, tt.wantUnsupportedPaths)
@@ -132,8 +159,42 @@ func TestRun(t *testing.T) {
 	if !slices.Equal(got.AffectedProblemDirs, want) {
 		t.Fatalf("affectedProblemDirs = %v, want %v", got.AffectedProblemDirs, want)
 	}
+	if !slices.Equal(got.SanitizeProblemDirs, want) {
+		t.Fatalf("sanitizeProblemDirs = %v, want %v", got.SanitizeProblemDirs, want)
+	}
 	if got.UnownedTestcasePaths == nil || len(got.UnownedTestcasePaths) != 0 {
 		t.Fatalf("unownedTestcasePaths = %v, want []", got.UnownedTestcasePaths)
+	}
+}
+
+func TestRunSanitizeProblemDirsSkipsDeletedCpp(t *testing.T) {
+	repoRoot := t.TempDir()
+	runGit(t, repoRoot, "init", "-q")
+	writeFile(t, filepath.Join(repoRoot, "testcase", "boj", "1000", "correct_keep.cpp"), "int main(){}\n")
+	writeFile(t, filepath.Join(repoRoot, "testcase", "boj", "1000", "correct_drop.cpp"), "int main(){}\n")
+	writeFile(t, filepath.Join(repoRoot, "testcase", "boj", "1001", "correct_main.CPP"), "int main(){}\n")
+	commitAll(t, repoRoot, "base")
+	base := runGit(t, repoRoot, "rev-parse", "HEAD")
+
+	if err := os.Remove(filepath.Join(repoRoot, "testcase", "boj", "1000", "correct_drop.cpp")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(repoRoot, "testcase", "boj", "1001", "correct_main.CPP"), "int main(){return 0;}\n")
+	commitAll(t, repoRoot, "delete and update C++")
+
+	var output bytes.Buffer
+	if err := run([]string{"--repo-root", repoRoot, "--base", base}, &output); err != nil {
+		t.Fatal(err)
+	}
+	var got commandResult
+	if err := json.Unmarshal(output.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"testcase/boj/1000", "testcase/boj/1001"}; !slices.Equal(got.AffectedProblemDirs, want) {
+		t.Fatalf("affectedProblemDirs = %v, want %v", got.AffectedProblemDirs, want)
+	}
+	if want := []string{"testcase/boj/1001"}; !slices.Equal(got.SanitizeProblemDirs, want) {
+		t.Fatalf("sanitizeProblemDirs = %v, want %v", got.SanitizeProblemDirs, want)
 	}
 }
 
