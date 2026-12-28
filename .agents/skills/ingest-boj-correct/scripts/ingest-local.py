@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import difflib
 import json
 import os
@@ -232,14 +233,18 @@ def upsert_yaml_map_entry(metadata_path: Path, section: str, key: str, value: st
     metadata_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def run_verify(repo_root: Path, problem_rel: str) -> tuple[int, dict[str, Any] | None, str]:
+def run_verify(repo_root: Path, problem_rel: str, sanitize: bool = False) -> tuple[int, dict[str, Any] | None, str]:
     with tempfile.NamedTemporaryFile(prefix="verify_report_", suffix=".json", delete=False) as tf:
         report_path = Path(tf.name)
     try:
         env = os.environ.copy()
         env["VERIFY_REPORT_JSON"] = str(report_path)
+        cmd = [str(repo_root / "tests" / "verify" / "run_problems.sh")]
+        if sanitize:
+            cmd.append("--sanitize")
+        cmd.append(problem_rel)
         proc = subprocess.run(
-            [str(repo_root / "tests" / "verify" / "run_problems.sh"), problem_rel],
+            cmd,
             cwd=str(repo_root),
             env=env,
             capture_output=True,
@@ -259,6 +264,100 @@ def run_verify(repo_root: Path, problem_rel: str) -> tuple[int, dict[str, Any] |
         return proc.returncode, report, output
     finally:
         report_path.unlink(missing_ok=True)
+
+
+def compact_stderr(stderr: str, max_lines: int = 12, max_chars: int = 1000) -> str:
+    lines = [
+        line
+        for line in stderr.strip().splitlines()
+        if line.strip() and not re.fullmatch(r"=+", line.strip())
+    ]
+    omitted = max(0, len(lines) - max_lines)
+    joined = "\n".join(lines[:max_lines])
+    if len(joined) > max_chars:
+        return joined[:max_chars] + "..."
+    if omitted:
+        return f"{joined}\n... ({omitted} more line(s))"
+    return joined
+
+
+def diagnostic_key(stderr: str) -> str:
+    line_match = re.search(r"Main\.(?:cpp|c):\d+", stderr)
+    line_ref = line_match.group(0) if line_match else ""
+    for line in stderr.splitlines():
+        s = line.strip()
+        if re.search(r"ERROR:\s*AddressSanitizer:|runtime error:|Assertion|UndefinedBehaviorSanitizer:", s):
+            if "runtime error:" in s:
+                prefix, rest = s.split("runtime error:", 1)
+                rest = re.sub(r"0x[0-9a-fA-F]+", "0xADDR", rest)
+                rest = re.sub(r"-?\d+", "<N>", rest)
+                norm = f"{prefix}runtime error:{rest}"
+                return f"{line_ref}|{norm}" if line_ref else norm
+            s = re.sub(r"==\d+==", "==PID==", s)
+            s = re.sub(r"0x[0-9a-fA-F]+", "0xADDR", s)
+            return f"{line_ref}|{s}" if line_ref else s
+    return line_ref
+
+
+def summarize_sanitize(rc: int, report: dict[str, Any] | None, raw_output: str) -> dict[str, Any]:
+    runtime = (report or {}).get("runtimeSeconds")
+    if report is None or not isinstance(report.get("hasErrorFinding"), bool):
+        return {
+            "status": "error",
+            "runtimeSeconds": runtime,
+            "rawOutput": raw_output[-1500:] if raw_output else "",
+        }
+    if rc == 0 and report.get("hasErrorFinding") is False:
+        return {
+            "status": "passed",
+            "runtimeSeconds": runtime,
+        }
+
+    grouped: dict[tuple[Any, ...], dict[str, Any]] = {}
+    total_findings = 0
+    for finding in report.get("findings") or []:
+        if finding.get("severity") != "error":
+            continue
+        total_findings += 1
+        stderr_text = str(finding.get("stderr") or "")
+        key = (
+            finding.get("stage"),
+            finding.get("filename"),
+            finding.get("message"),
+            diagnostic_key(stderr_text),
+        )
+        if key in grouped:
+            grouped[key]["occurrences"] += 1
+            continue
+        item: dict[str, Any] = {
+            "stage": finding.get("stage"),
+            "filename": finding.get("filename"),
+            "message": finding.get("message"),
+            "occurrences": 1,
+        }
+        if finding.get("inputFilename"):
+            item["inputFilename"] = finding.get("inputFilename")
+        if finding.get("seed") is not None:
+            item["seed"] = finding.get("seed")
+        if finding.get("stdout"):
+            item["stdout"] = compact_stderr(str(finding["stdout"]), max_lines=4, max_chars=300)
+        if stderr_text:
+            item["stderr"] = compact_stderr(stderr_text)
+        grouped[key] = item
+
+    if total_findings == 0:
+        return {
+            "status": "error",
+            "runtimeSeconds": runtime,
+            "rawOutput": raw_output[-1500:] if raw_output else "",
+        }
+
+    return {
+        "status": "findings",
+        "runtimeSeconds": runtime,
+        "totalFindings": total_findings,
+        "findings": list(grouped.values()),
+    }
 
 
 def summarize_verify(report: dict[str, Any] | None) -> dict[str, Any]:
@@ -364,6 +463,12 @@ def main() -> None:
                 similarity=similarity,
             )
 
+    dir_existed = problem_dir.exists()
+    metadata_path = problem_dir / "metadata.yaml"
+    meta_existed = metadata_path.is_file()
+    meta_before = metadata_path.read_bytes() if meta_existed else None
+    meta_modified = False
+
     problem_dir.mkdir(parents=True, exist_ok=True)
     filename = choose_filename(problem_dir, ext, submission_id)
     saved_path = problem_dir / filename
@@ -371,103 +476,145 @@ def main() -> None:
     saved_path.write_text(normalized_code, encoding="utf-8", newline="\n")
     os.chmod(saved_path, 0o644)
 
-    metadata_path = problem_dir / "metadata.yaml"
-    applied_override = required_override
-    warnings: list[str] = []
+    def rollback_writes() -> None:
+        saved_path.unlink(missing_ok=True)
+        if meta_modified:
+            if meta_existed:
+                assert meta_before is not None
+                metadata_path.write_bytes(meta_before)
+            else:
+                metadata_path.unlink(missing_ok=True)
+        if not dir_existed:
+            with contextlib.suppress(OSError):
+                problem_dir.rmdir()
 
-    if metadata_path.is_file():
-        metadata_status = "existing"
-        if applied_override:
-            upsert_yaml_map_entry(metadata_path, "codes", filename, applied_override)
-            metadata_status = "updated"
-        if args.author:
-            upsert_yaml_map_entry(metadata_path, "authors", filename, yaml_quote(args.author))
-            metadata_status = "updated"
-    else:
-        metadata_status = "missing"
-        if applied_override or args.author:
-            lines: list[str] = []
-            if applied_override:
-                lines.extend(["codes:", f"  {filename}: {applied_override}"])
-            if args.author:
-                if lines:
-                    lines.append("")
-                lines.extend(["authors:", f"  {filename}: {yaml_quote(args.author)}"])
-            metadata_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-            metadata_status = "partial_missing_limits"
-        warning = f"metadata.yaml is missing in {problem_rel}; fill in problem metadata separately if available"
-        warnings.append(warning)
-        print(f"warning: {warning}", file=sys.stderr)
+    keep_writes = False
+    try:
+        applied_override = required_override
+        warnings: list[str] = []
 
-    result: dict[str, Any] = {
-        "ok": True,
-        "problemId": problem_id,
-        "submissionId": submission_id,
-        "user": data.get("user"),
-        "title": title,
-        "bojLanguage": language,
-        "effectiveLanguage": applied_override or default_tag,
-        "languageOverride": applied_override,
-        "savedPath": f"{problem_rel}/{filename}",
-        "bytesWritten": saved_path.stat().st_size,
-        "metadataStatus": metadata_status,
-    }
-    if warnings:
-        result["warnings"] = warnings
-
-    if args.skip_verify:
-        result["verificationStatus"] = "skipped"
-        print(json.dumps(result, ensure_ascii=False, indent=2))
-        return
-
-    rc, report, output = run_verify(repo_root, problem_rel)
-    findings = (report or {}).get("findings") or []
-    error_findings = [f for f in findings if f.get("severity") == "error"]
-
-    # If compilation of the newly ingested file failed under the newer default standard, retry with fallback tag.
-    if (
-        rc != 0
-        and fallback_override
-        and not applied_override
-        and any(f.get("stage") == "compile" and f.get("filename") == filename for f in error_findings)
-    ):
-        applied_override = fallback_override
         if metadata_path.is_file():
-            upsert_yaml_map_entry(metadata_path, "codes", filename, applied_override)
-            if metadata_status == "existing":
+            metadata_status = "existing"
+            if applied_override:
+                upsert_yaml_map_entry(metadata_path, "codes", filename, applied_override)
+                meta_modified = True
+                metadata_status = "updated"
+            if args.author:
+                upsert_yaml_map_entry(metadata_path, "authors", filename, yaml_quote(args.author))
+                meta_modified = True
                 metadata_status = "updated"
         else:
-            metadata_path.write_text(f"codes:\n  {filename}: {applied_override}\n", encoding="utf-8")
-            metadata_status = "partial_missing_limits"
-        result["effectiveLanguage"] = applied_override
-        result["languageOverride"] = applied_override
-        result["metadataStatus"] = metadata_status
+            metadata_status = "missing"
+            if applied_override or args.author:
+                lines: list[str] = []
+                if applied_override:
+                    lines.extend(["codes:", f"  {filename}: {applied_override}"])
+                if args.author:
+                    if lines:
+                        lines.append("")
+                    lines.extend(["authors:", f"  {filename}: {yaml_quote(args.author)}"])
+                metadata_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                meta_modified = True
+                metadata_status = "partial_missing_limits"
+            warnings.append(
+                f"metadata.yaml is missing in {problem_rel}; fill in problem metadata separately if available"
+            )
+
+        result: dict[str, Any] = {
+            "ok": True,
+            "problemId": problem_id,
+            "submissionId": submission_id,
+            "user": data.get("user"),
+            "title": title,
+            "bojLanguage": language,
+            "effectiveLanguage": applied_override or default_tag,
+            "languageOverride": applied_override,
+            "savedPath": f"{problem_rel}/{filename}",
+            "bytesWritten": saved_path.stat().st_size,
+            "metadataStatus": metadata_status,
+        }
+        if warnings:
+            result["warnings"] = warnings
+
+        def emit_success(status: str) -> None:
+            nonlocal keep_writes
+            keep_writes = True
+            for warning in warnings:
+                print(f"warning: {warning}", file=sys.stderr)
+            result["verificationStatus"] = status
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+
+        def fail_rolled_back(status: str) -> None:
+            result["ok"] = False
+            result["verificationStatus"] = status
+            result["rolledBack"] = True
+            result["savedPath"] = None
+            result.pop("bytesWritten", None)
+            result.pop("metadataStatus", None)
+            result.pop("warnings", None)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            sys.exit(1)
+
+        if args.skip_verify:
+            emit_success("skipped")
+            return
+
         rc, report, output = run_verify(repo_root, problem_rel)
         findings = (report or {}).get("findings") or []
         error_findings = [f for f in findings if f.get("severity") == "error"]
 
-    summary = summarize_verify(report)
-    result.update(summary)
+        # If compilation of the newly ingested file failed under the newer default standard, retry with fallback tag.
+        if (
+            rc != 0
+            and fallback_override
+            and not applied_override
+            and any(f.get("stage") == "compile" and f.get("filename") == filename for f in error_findings)
+        ):
+            applied_override = fallback_override
+            if metadata_path.is_file():
+                upsert_yaml_map_entry(metadata_path, "codes", filename, applied_override)
+                if metadata_status == "existing":
+                    metadata_status = "updated"
+            else:
+                metadata_path.write_text(f"codes:\n  {filename}: {applied_override}\n", encoding="utf-8")
+                metadata_status = "partial_missing_limits"
+            meta_modified = True
+            result["effectiveLanguage"] = applied_override
+            result["languageOverride"] = applied_override
+            result["metadataStatus"] = metadata_status
+            rc, report, output = run_verify(repo_root, problem_rel)
+            findings = (report or {}).get("findings") or []
+            error_findings = [f for f in findings if f.get("severity") == "error"]
 
-    if rc == 0:
-        result["verificationStatus"] = "passed"
-        print(json.dumps(result, ensure_ascii=False, indent=2))
-        return
+        summary = summarize_verify(report)
+        result.update(summary)
 
-    if error_findings and all(
-        f.get("stage") == "static" and f.get("message") in INCOMPLETE_PROBLEM_MESSAGES
-        for f in error_findings
-    ):
-        result["verificationStatus"] = "compile_ok_incomplete_problem"
-        print(json.dumps(result, ensure_ascii=False, indent=2))
-        return
+        if rc == 0:
+            if ext in (".c", ".cpp"):
+                try:
+                    san_rc, san_report, san_output = run_verify(repo_root, problem_rel, sanitize=True)
+                    san_summary = summarize_sanitize(san_rc, san_report, san_output)
+                except Exception as exc:
+                    san_summary = {"status": "error", "runtimeSeconds": None, "rawOutput": str(exc)}
+                result["sanitize"] = san_summary
+                if san_summary["status"] != "passed":
+                    fail_rolled_back("sanitize_failed")
+            emit_success("passed")
+            return
 
-    result["ok"] = False
-    result["verificationStatus"] = "failed"
-    if not report and output:
-        result["rawOutput"] = output[-2000:]
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-    sys.exit(1)
+        if error_findings and all(
+            f.get("stage") == "static" and f.get("message") in INCOMPLETE_PROBLEM_MESSAGES
+            for f in error_findings
+        ):
+            emit_success("compile_ok_incomplete_problem")
+            return
+
+        if not report and output:
+            result["rawOutput"] = output[-2000:]
+        fail_rolled_back("failed")
+    finally:
+        if not keep_writes:
+            rollback_writes()
 
 
 if __name__ == "__main__":

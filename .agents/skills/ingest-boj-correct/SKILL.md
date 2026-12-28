@@ -24,12 +24,13 @@ Run the bundled CLI directly (verifies full AC in a headed persistent browser, i
 - **Options** (pass only when needed):
   - `--no-commit`: batch multiple ingestions into one commit, pair with other edits, or inspect before committing.
   - `--allow-duplicate`: intentionally add a similar `correct_*` or a verified fix that is a near-duplicate (`>= 0.90`) of an existing `rejected_*` file (exact/formatting-only `rejected_*` matches are always blocked).
-  - `--skip-verify`: skip automatic verification inside the script when follow-up edits are needed first; run `./tests/verify/run_problems.sh` manually before committing.
+  - `--skip-verify`: skip automatic verification inside the script when follow-up edits are needed first; pair with `--no-commit` and run `./tests/verify/run_problems.sh` (plus `--sanitize` for C/C++) manually before committing.
   - `--author <name>`: set `metadata.yaml`'s `authors` override only when attributing code to someone other than the git commit author.
 - **Auth**: When the persistent profile is already signed in, the CLI runs non-interactively to completion and prints the result JSON on stdout. If login/challenge is needed, it prints `{"event": "auth_required", ...}` on stderr and resumes automatically once signed in:
   - **Headed desktop**: Ask the user to sign in inside the opened Chromium window.
   - **Headless Linux**: The event includes `novncPort` and `novncUrl` — mirror `novncPort` in the user's browser (e.g. `preview_open` on `environment-port` with `novncUrl`'s path), ask the user to sign in, and close the preview tab afterward.
-- **Warnings / failures**: If JSON output warns `metadata.yaml` is missing, create it separately (`testcase/FORMAT.md`) when problem metadata is available and amend/commit. If verification fails, resolve before committing.
+- **Warnings**: If JSON output warns `metadata.yaml` is missing, create it separately (`testcase/FORMAT.md`) when problem metadata is available and amend/commit.
+- **Verification failures**: C/C++ submissions must also pass `--sanitize` (except incomplete problems without a validator/case provider). If either check fails, written files are rolled back and the command exits non-zero. Check the reported `filename` first since the bug may be in an existing file; to keep the submission for debugging, re-run with `--skip-verify --no-commit` (preserving any reported `languageOverride`).
 
 ## Fallback (Agent Browser + Local Script)
 
