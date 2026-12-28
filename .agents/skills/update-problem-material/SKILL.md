@@ -16,30 +16,52 @@ Goal: improve problem material so real judge bugs are caught reliably, without f
 
 ## Workflow
 
-1. Reproduce and assess.
-   - Replay the submission(s) against current material (using language and original selections when known).
-   - Skip coverage changes if current default material already catches the bug reliably (not just by rare random luck).
-   - For a batch, group submissions by root cause so shared gaps are fixed together.
-   - If a submission looks right but was flagged, check the failing input and expected output independently, and fix `validator.cpp`, `correct_*`, or `checker.cpp` if it caused a false flag.
-2. Decide whether to repair—and pick what best improves the material.
-   - Prefer ordinary inputs or boundaries the statement clearly requires.
-   - Stop and report without editing if catching the bug only works via:
-     - formatting, whitespace/empty input, precision/tie-breaking, or scale/workload not backed by the statement, samples, or released tests;
-     - runtime- or implementation-specific exploits (e.g., hash collisions, pivot-tuned quicksort) rather than genuine algorithmic flaws.
-   - If an existing `correct_*` or judge-accepted solution fails your candidate case, distinguish two possibilities:
-     - It depends on an unrepresentative or borderline edge above: try a more ordinary input, or stop and report.
-     - The input is ordinary or explicitly required (the solution is buggy or judge tests are weak): keep the case, and fix `correct_*` if it failed.
-   - Choose the artifact that fits the gap, and avoid bundling a risky case with a clean fix:
-     - **`generator_*`:** prefer updating a generator when small counterexamples expose a missing input property that is easy to generate without hurting variability.
-     - **Fixed testcase:** use when the counterexample is very specific (e.g., a minimum case) or awkward to generate without hurting variability; keep it small enough to trace by hand.
-     - **`singlegen_*`:** use when the failure needs a large input; pick a clear, reliable pattern (explicit max bounds are fine when references stay fast).
-       - Prefer Python over C++ unless generation itself is too slow.
-     - **`validator.cpp` / `correct_*` / `checker.cpp`:** patch only for a clear defect on an ordinary or explicitly required case.
-3. Verify.
-   - Replay target submissions (repeat runs for TLE/MLE) and any likely-correct batch submissions.
-   - Run `./tests/verify/run_problems.sh <problem path>`.
-     - Aim for newly added cases to finish within 20% of the time limit on each reference.
-     - `testcase.ac` may be slower than the real judge (and other valid solutions may be slower than the reference), so tight cases can falsely TLE judge-Accepted code.
-   - If you widened `validator.cpp` or `generator_*`, check that `correct_*` handles the newly admitted corner cases.
-   - Don't commit supplied submission source into the repo.
-4. Commit verified changes (when working in a supplied worktree) and concisely report what was done and why.
+### 1. Reproduce and assess
+
+- Replay the submission(s) against current material (using language and original selections when known).
+- Skip coverage changes if current default material already catches the bug reliably (not just by rare random luck).
+- For a batch, group submissions by root cause so shared gaps are fixed together.
+- If a submission looks right but was flagged:
+  - verify the failing input and expected output independently;
+  - fix `validator.cpp`, `correct_*`, or `checker.cpp` if it caused a false flag.
+
+### 2. Decide whether to repair
+
+- Prefer ordinary inputs or boundaries the statement clearly requires.
+- Stop and report without editing if catching the bug only works via:
+  - formatting, whitespace/empty input, precision/tie-breaking, or scale/workload not backed by the statement, samples, or released tests;
+  - runtime- or implementation-specific exploits (e.g., hash collisions, pivot-tuned quicksort) rather than genuine algorithmic flaws.
+- If an existing `correct_*` or judge-accepted solution fails your candidate case:
+  - **Unrepresentative/borderline edge:** try a more ordinary input, or stop and report.
+  - **Ordinary or explicitly required input:** keep the case, and fix `correct_*` if it failed.
+- If a problem has both a clean fix and a separate risky case, apply only the clean fix and report the risky part.
+
+### 3. Implement the repair
+
+- **`generator_*`:**
+  - Prefer updating a generator when small counterexamples reveal a missing input property that is easy to generate.
+  - Don't heavily dilute existing modes; extract narrow corners to fixed testcases or large cases to `singlegen_*` instead.
+- **Fixed testcase:**
+  - Use for a specific corner (e.g., a minimum bound) or anything hard to hit reliably in a generator.
+  - Keep it small enough to trace by hand.
+- **`singlegen_*`:**
+  - Use when the failure needs a large input.
+  - For TLE cases, size it to time out the same slow algorithm even in a fast language (like C++), not just a slow archived submission.
+  - Prefer Python over C++ unless generation itself is too slow.
+- **`validator.cpp` / `correct_*` / `checker.cpp`:**
+  - Patch only for a clear defect on an ordinary or explicitly required case.
+
+### 4. Verify
+
+- Replay target submissions (and any likely-correct batch submissions):
+  - repeat runs for TLE/MLE;
+  - check seed hit rate for generator edits.
+- Run `./tests/verify/run_problems.sh <problem path>`.
+  - Aim for newly added cases to finish within 20% of the time limit on each reference.
+  - `testcase.ac` may be slower than the real judge (and other valid solutions may be slower than the reference), so tight cases can falsely TLE judge-Accepted code.
+- If you widened `validator.cpp` or `generator_*`, verify `correct_*` handles the newly admitted corner cases.
+- Don't commit supplied submission source into the repo.
+
+### 5. Finish
+
+- Commit verified changes (when working in a supplied worktree) and concisely report what was done and why.
