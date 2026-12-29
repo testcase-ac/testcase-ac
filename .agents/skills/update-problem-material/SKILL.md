@@ -11,7 +11,7 @@ Goal: improve problem material so real judge bugs are caught reliably, without f
 ## References
 
 - [Input contract](../create-validator/references/input-contract-guide.md)
-- [Testcase selection](../create-generator/references/generator-guide.md#choosing-testcases)
+- [Generator guide](../create-generator/references/generator-guide.md)
 - [Checker guide](../create-checker/references/checker-guide.md) (when relevant)
 
 ## Workflow
@@ -19,7 +19,7 @@ Goal: improve problem material so real judge bugs are caught reliably, without f
 ### 1. Reproduce and assess
 
 - Replay the submission(s) against current material (using language and original selections when known).
-- Skip coverage changes if current default material already catches the bug reliably (not just by rare random luck).
+- Skip coverage changes if current default material already catches the bug reliably on compact, readable inputs (not just by rare random luck, or only on oversized inputs when a much smaller counterexample exists).
 - For a batch, group submissions by root cause so shared gaps are fixed together.
 - If a submission looks right but was flagged:
   - verify the failing input and expected output independently;
@@ -40,6 +40,7 @@ Goal: improve problem material so real judge bugs are caught reliably, without f
 
 - **`generator_*`:**
   - Prefer updating a generator when small counterexamples reveal a missing input property that is easy to generate.
+  - Keep generated outputs mostly small enough to read by hand (see the generator guide), and shrink oversized ranges when much smaller inputs catch the same bugs.
   - Don't heavily dilute existing modes; extract narrow corners to fixed testcases or large cases to `singlegen_*` instead.
   - Comment each newly added mode with the bug class it targets.
 - **Fixed testcase:**
