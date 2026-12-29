@@ -40,8 +40,6 @@ describe("ProblemNotFoundState", () => {
       error: new ApiError(404, "Problem not found: boj/3333", "problem_not_found"),
     });
 
-    expect(html).toContain("<h1");
-    expect(html).toContain("Problem not added yet");
     expect(html).toContain("BOJ 3333 is not in the testcase.ac catalog yet.");
     expect(html).toContain('href="https://www.acmicpc.net/problem/3333"');
     expect(html).toContain('href="/"');
@@ -78,8 +76,8 @@ describe("ProblemNotFoundState", () => {
       ),
     });
 
-    expect(html).toContain("This problem is not currently supported");
     expect(html).toContain("BOJ 23043 is not currently supported on testcase.ac.");
+    expect(html).toContain("Reason:");
     expect(html).toContain("Interactive");
     expect(html).toContain("Joke / novelty");
     expect(html).toContain('href="https://www.acmicpc.net/problem/23043"');

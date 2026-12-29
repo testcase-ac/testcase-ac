@@ -197,50 +197,54 @@ export function ProblemNotFoundState({
   const externalLink = fallbackExternalLink(problemType, externalId);
 
   return (
-    <section className="space-y-4">
-      <Card>
-        <CardHeader className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">{typeLabel}</Badge>
-            <span className="font-mono text-base text-muted-foreground">{externalId}</span>
+    <section className="space-y-6">
+      <header className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="secondary">{typeLabel}</Badge>
+          <span className="font-mono text-base text-muted-foreground">{externalId}</span>
+        </div>
+        {externalLink && (
+          <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-muted-foreground">
+            <a
+              href={externalLink}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 hover:text-foreground"
+            >
+              {t("problem.externalLink")}
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+            </a>
           </div>
-          <h1 className="text-2xl font-semibold leading-none tracking-tight">
-            {t(isUnsupported ? "problem.unsupported.title" : "problem.notFound.title")}
-          </h1>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            {t(
-              isUnsupported
-                ? "problem.unsupported.description"
-                : "problem.notFound.description",
-              { problem: problemLabel },
-            )}
-          </p>
-          {reasons.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {reasons.map((reason) => (
-                <Badge key={reason} variant="outline">
-                  {t(`problem.unsupported.reason.${reason}`)}
-                </Badge>
-              ))}
-            </div>
+        )}
+      </header>
+
+      <div className="space-y-4">
+        <p className="text-muted-foreground">
+          {t(
+            isUnsupported
+              ? "problem.unsupported.description"
+              : "problem.notFound.description",
+            { problem: problemLabel },
           )}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            {externalLink && (
-              <Button asChild variant="outline">
-                <a href={externalLink} target="_blank" rel="noreferrer">
-                  {t("problem.externalLink")}
-                  <ExternalLink aria-hidden />
-                </a>
-              </Button>
-            )}
-            <Button asChild variant="outline">
-              <Link to="/">{t("problem.back.button")}</Link>
-            </Button>
+        </p>
+        {isUnsupported && reasons.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-muted-foreground">
+              {t("problem.unsupported.reasonLabel")}
+            </span>
+            {reasons.map((reason) => (
+              <Badge key={reason} variant="outline">
+                {t(`problem.unsupported.reason.${reason}`)}
+              </Badge>
+            ))}
           </div>
-        </CardContent>
-      </Card>
+        )}
+        <div>
+          <Button asChild variant="outline">
+            <Link to="/">{t("problem.back.button")}</Link>
+          </Button>
+        </div>
+      </div>
     </section>
   );
 }
