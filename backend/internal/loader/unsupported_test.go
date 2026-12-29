@@ -175,3 +175,42 @@ func TestResolveProblemIdentityAndLoadNestedUnsupported(t *testing.T) {
 		t.Fatalf("Reasons(%q) = %v, want %v", externalID, registry.Reasons(externalID), want)
 	}
 }
+
+func TestBuildUnsupportedProblemsLoadsPerTypeRegistries(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "boj"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "koi"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(
+		filepath.Join(root, "boj", unsupportedProblemsName),
+		[]byte("schemaVersion: 1\ninteractive:\n  - 23043\n"),
+		0o644,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	registries, err := BuildUnsupportedProblems(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(registries) != 1 {
+		t.Fatalf("len(registries) = %d, want 1", len(registries))
+	}
+	if got, want := registries["boj"].Reasons("23043"), []UnsupportedReason{UnsupportedReasonInteractive}; !slices.Equal(got, want) {
+		t.Fatalf("boj Reasons(23043) = %v, want %v", got, want)
+	}
+	if registries["koi"] != nil {
+		t.Fatalf("registries[koi] = %#v, want nil", registries["koi"])
+	}
+
+	missing, err := BuildUnsupportedProblems(filepath.Join(root, "does-not-exist"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(missing) != 0 {
+		t.Fatalf("len(missing) = %d, want 0", len(missing))
+	}
+}

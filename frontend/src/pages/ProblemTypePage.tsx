@@ -45,8 +45,12 @@ function ProblemTypeBrowser({ problemType, currentPath }: { problemType: string;
   const exactProblem = currentPath
     ? problems.find((problem) => problem.externalId === currentPath)
     : null;
+  const isProblemDepth =
+    Boolean(currentPath) &&
+    Boolean(typeMetadata?.segments?.length) &&
+    segments.length === typeMetadata!.segments!.length;
 
-  if (!loading && !error && exactProblem) {
+  if (!loading && !error && (exactProblem || isProblemDepth)) {
     return (
       <Suspense fallback={<p className="text-sm text-muted-foreground">{t("problem.loading")}</p>}>
         <ProblemWorkspace

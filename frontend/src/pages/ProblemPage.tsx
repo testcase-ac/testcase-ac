@@ -164,6 +164,87 @@ function clampTotalRuntimeLimitSeconds(value: number): number {
   );
 }
 
+export function shouldRetryProblemQuery(failureCount: number, error: unknown): boolean {
+  if (error instanceof ApiError && error.status === 404) {
+    return false;
+  }
+  return failureCount < 1;
+}
+
+function fallbackExternalLink(problemType: string, externalId: string): string | null {
+  if (problemType === "boj" && /^[1-9]\d*$/.test(externalId)) {
+    return `https://www.acmicpc.net/problem/${externalId}`;
+  }
+  return null;
+}
+
+export function ProblemNotFoundState({
+  problemType,
+  externalId,
+  typeMetadata,
+  error,
+}: {
+  problemType: string;
+  externalId: string;
+  typeMetadata?: TypeMetadata;
+  error: ApiError;
+}) {
+  const { t } = useI18n();
+  const typeLabel = problemTypeLabel(problemType, typeMetadata);
+  const problemLabel = `${typeLabel} ${externalId}`.trim();
+  const reasons = error.unsupportedReasons ?? [];
+  const isUnsupported = error.code === "problem_unsupported";
+  const externalLink = fallbackExternalLink(problemType, externalId);
+
+  return (
+    <section className="space-y-4">
+      <Card>
+        <CardHeader className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary">{typeLabel}</Badge>
+            <span className="font-mono text-base text-muted-foreground">{externalId}</span>
+          </div>
+          <h1 className="text-2xl font-semibold leading-none tracking-tight">
+            {t(isUnsupported ? "problem.unsupported.title" : "problem.notFound.title")}
+          </h1>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            {t(
+              isUnsupported
+                ? "problem.unsupported.description"
+                : "problem.notFound.description",
+              { problem: problemLabel },
+            )}
+          </p>
+          {reasons.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {reasons.map((reason) => (
+                <Badge key={reason} variant="outline">
+                  {t(`problem.unsupported.reason.${reason}`)}
+                </Badge>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {externalLink && (
+              <Button asChild variant="outline">
+                <a href={externalLink} target="_blank" rel="noreferrer">
+                  {t("problem.externalLink")}
+                  <ExternalLink aria-hidden />
+                </a>
+              </Button>
+            )}
+            <Button asChild variant="outline">
+              <Link to="/">{t("problem.back.button")}</Link>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
 export default function ProblemPage() {
   const { problemType = "", externalId = "" } = useParams();
 
@@ -193,6 +274,7 @@ export function ProblemWorkspace({
     queryKey: ["problem", problemType, externalId],
     queryFn: () => getProblem(problemType, externalId),
     enabled: Boolean(problemType && externalId),
+    retry: shouldRetryProblemQuery,
   });
 
   const initialLanguage = initialLanguageForProblem({
@@ -299,6 +381,17 @@ export function ProblemWorkspace({
     setSubmittedCorrectCode(selectedCorrectCode);
     setLastSubmittedRequest(JSON.stringify(payload));
     stressMutation.mutate({ payload, controller });
+  }
+
+  if (problemQuery.error instanceof ApiError && problemQuery.error.status === 404) {
+    return (
+      <ProblemNotFoundState
+        problemType={problemType}
+        externalId={externalId}
+        typeMetadata={typeMetadata}
+        error={problemQuery.error}
+      />
+    );
   }
 
   const loadError = problemQuery.error instanceof Error ? problemQuery.error.message : null;

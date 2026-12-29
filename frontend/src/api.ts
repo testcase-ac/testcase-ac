@@ -6,10 +6,12 @@ import type {
   StressResponse,
   StressProgress,
   StatsResponse,
+  UnsupportedReason,
 } from "./types";
 import {
   STRESS_PROGRESS_SOURCE_VALUES,
   STRESS_PROGRESS_STAGE_VALUES,
+  UNSUPPORTED_REASON_VALUES,
 } from "./generated/contracts";
 
 const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.trim();
@@ -35,7 +37,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+    public code?: string,
+    public unsupportedReasons?: UnsupportedReason[],
+  ) {
     super(message);
     this.name = "ApiError";
   }
@@ -92,6 +99,7 @@ export function submitCustomStress(payload: StressRequest): Promise<StressRespon
 
 const progressStages = new Set<string>(STRESS_PROGRESS_STAGE_VALUES);
 const progressSources = new Set<string>(STRESS_PROGRESS_SOURCE_VALUES);
+const unsupportedReasonValues = new Set<string>(UNSUPPORTED_REASON_VALUES);
 
 async function requestStressStream(
   path: string,
@@ -177,9 +185,31 @@ function validProgress(value: unknown): StressProgress | null {
 async function responseError(res: Response): Promise<ApiError> {
   const text = await res.text();
   let detail = text;
+  let code: string | undefined;
+  let unsupportedReasons: UnsupportedReason[] | undefined;
   try {
-    const body = JSON.parse(text);
+    const body = JSON.parse(text) as {
+      detail?: unknown;
+      code?: unknown;
+      unsupportedReasons?: unknown;
+    };
     detail = typeof body?.detail === "string" ? body.detail : JSON.stringify(body);
+    if (typeof body?.code === "string" && body.code) {
+      code = body.code;
+    }
+    if (Array.isArray(body?.unsupportedReasons)) {
+      const parsed = [
+        ...new Set(
+          body.unsupportedReasons.filter(
+            (value): value is UnsupportedReason =>
+              typeof value === "string" && unsupportedReasonValues.has(value),
+          ),
+        ),
+      ];
+      if (parsed.length > 0) {
+        unsupportedReasons = parsed;
+      }
+    }
   } catch {}
-  return new ApiError(res.status, detail || res.statusText);
+  return new ApiError(res.status, detail || res.statusText, code, unsupportedReasons);
 }

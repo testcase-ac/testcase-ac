@@ -33,13 +33,14 @@ type App struct {
 	problems     []indexedProblem
 	problemTypes []ProblemTypeSummary
 	typeMetadata map[string]TypeMetadata
+	unsupported  map[string]*UnsupportedProblems
 	stress       stressService
 	rateLimiter  *RateLimiter
 	validate     *validator.Validate
 	stats        *StatsStore
 }
 
-func NewAppWithTypeMetadata(settings Settings, catalog map[[2]string]Problem, typeMetadata map[string]TypeMetadata, stressClient stresser.Client) *App {
+func NewAppWithTypeMetadata(settings Settings, catalog map[[2]string]Problem, typeMetadata map[string]TypeMetadata, unsupported map[string]*UnsupportedProblems, stressClient stresser.Client) *App {
 	var stats *StatsStore
 	if settings.StatsDBPath != "" {
 		var err error
@@ -55,6 +56,7 @@ func NewAppWithTypeMetadata(settings Settings, catalog map[[2]string]Problem, ty
 		problems:     problems,
 		problemTypes: problemTypes,
 		typeMetadata: typeMetadata,
+		unsupported:  unsupported,
 		rateLimiter:  NewRateLimiter(settings.RateLimitMax, settings.RateLimitWindowS),
 		validate:     validator.New(validator.WithRequiredStructEnabled()),
 		stats:        stats,
@@ -216,7 +218,22 @@ func (a *App) lookupProblem(w http.ResponseWriter, r *http.Request) (Problem, bo
 	}
 	problem, ok := a.catalog[[2]string{problemType, externalID}]
 	if !ok {
-		writeError(w, http.StatusNotFound, fmt.Sprintf("Problem not found: %s/%s", problemType, externalID))
+		if reasons := a.unsupported[problemType].Reasons(externalID); len(reasons) > 0 {
+			reasonNames := make([]string, len(reasons))
+			for i, reason := range reasons {
+				reasonNames[i] = string(reason)
+			}
+			writeJSON(w, http.StatusNotFound, errorResponse{
+				Detail:             fmt.Sprintf("Problem is not supported: %s/%s (%s)", problemType, externalID, strings.Join(reasonNames, ", ")),
+				Code:               errorCodeProblemUnsupported,
+				UnsupportedReasons: reasons,
+			})
+			return Problem{}, false
+		}
+		writeJSON(w, http.StatusNotFound, errorResponse{
+			Detail: fmt.Sprintf("Problem not found: %s/%s", problemType, externalID),
+			Code:   errorCodeProblemNotFound,
+		})
 		return Problem{}, false
 	}
 	return problem, true

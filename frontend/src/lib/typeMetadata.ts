@@ -1,7 +1,7 @@
 import type { ProblemSummary, TypeMetadata } from "../types";
 
 export function problemTypeLabel(problemType: string, typeMetadata: TypeMetadata | undefined): string {
-  return typeMetadata?.label || problemType;
+  return typeMetadata?.label || problemType.toUpperCase();
 }
 
 export function segmentLabel(typeMetadata: TypeMetadata | undefined, segment: string, depth: number): string {

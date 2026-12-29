@@ -15,6 +15,7 @@ type Problem = loader.Problem
 type TypeMetadata = loader.TypeMetadata
 type TypeMetadataSegment = loader.TypeMetadataSegment
 type TypeMetadataSegmentLabel = loader.TypeMetadataSegmentLabel
+type UnsupportedProblems = loader.UnsupportedProblems
 
 type indexedProblem struct {
 	summary      ProblemSummary
@@ -33,6 +34,10 @@ func BuildCatalog(testcaseRoot string, authorByRelPath map[string]string) (map[[
 
 func BuildTypeMetadata(testcaseRoot string) (map[string]TypeMetadata, error) {
 	return loader.BuildTypeMetadata(testcaseRoot)
+}
+
+func BuildUnsupportedProblems(testcaseRoot string) (map[string]*UnsupportedProblems, error) {
+	return loader.BuildUnsupportedProblems(testcaseRoot)
 }
 
 func buildProblemIndex(catalog map[[2]string]Problem, typeMetadata map[string]TypeMetadata) ([]indexedProblem, []ProblemTypeSummary) {

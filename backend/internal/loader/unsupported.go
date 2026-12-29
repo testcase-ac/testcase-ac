@@ -11,22 +11,23 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/testcase-ac/testcase-ac/backend/contracts"
 	"go.yaml.in/yaml/v3"
 )
 
 const unsupportedProblemsName = "unsupported.yaml"
 
 // UnsupportedReason classifies why a problem is out of scope for testcase.ac.
-type UnsupportedReason string
+type UnsupportedReason = contracts.UnsupportedReason
 
 const (
-	UnsupportedReasonInteractive            UnsupportedReason = "interactive"
-	UnsupportedReasonFunctionImplementation UnsupportedReason = "functionImplementation"
-	UnsupportedReasonTwoStep                UnsupportedReason = "twoStep"
-	UnsupportedReasonJoke                   UnsupportedReason = "joke"
-	UnsupportedReasonScoring                UnsupportedReason = "scoring"
-	UnsupportedReasonTextOnly               UnsupportedReason = "textOnly"
-	UnsupportedReasonPlatformSpecific       UnsupportedReason = "platformSpecific"
+	UnsupportedReasonInteractive            = contracts.UnsupportedReasonInteractive
+	UnsupportedReasonFunctionImplementation = contracts.UnsupportedReasonFunctionImplementation
+	UnsupportedReasonTwoStep                = contracts.UnsupportedReasonTwoStep
+	UnsupportedReasonJoke                   = contracts.UnsupportedReasonJoke
+	UnsupportedReasonScoring                = contracts.UnsupportedReasonScoring
+	UnsupportedReasonTextOnly               = contracts.UnsupportedReasonTextOnly
+	UnsupportedReasonPlatformSpecific       = contracts.UnsupportedReasonPlatformSpecific
 )
 
 var unsupportedReasonOrder = []UnsupportedReason{
@@ -61,10 +62,33 @@ func (u *UnsupportedProblems) IsUnsupported(externalID string) bool {
 	return u != nil && len(u.reasonsByID[externalID]) > 0
 }
 
+// BuildUnsupportedProblems loads testcase/<type>/unsupported.yaml for every problem type directory.
+func BuildUnsupportedProblems(testcaseRoot string) (map[string]*UnsupportedProblems, error) {
+	return newProblemLoader().buildUnsupportedProblems(testcaseRoot)
+}
+
 // LoadUnsupportedProblems loads testcase/<type>/unsupported.yaml if present.
 // When the file does not exist, it returns (nil, nil).
 func LoadUnsupportedProblems(typePath string) (*UnsupportedProblems, error) {
 	return newProblemLoader().loadUnsupportedProblems(typePath)
+}
+
+func (l problemLoader) buildUnsupportedProblems(testcaseRoot string) (map[string]*UnsupportedProblems, error) {
+	registries := make(map[string]*UnsupportedProblems)
+	err := l.forEachTypeDir(testcaseRoot, func(problemType, typePath string) error {
+		registry, err := l.loadUnsupportedProblems(typePath)
+		if err != nil {
+			return fmt.Errorf("load unsupported problems %s: %w", problemType, err)
+		}
+		if registry != nil {
+			registries[problemType] = registry
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return registries, nil
 }
 
 // ResolveProblemIdentity resolves (testcaseRoot, problemType, externalID) for a problem

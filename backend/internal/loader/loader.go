@@ -225,35 +225,47 @@ func (l problemLoader) buildCatalog(testcaseRoot string, authorByRelPath map[str
 	return catalog, nil
 }
 
-func (l problemLoader) buildTypeMetadata(testcaseRoot string) (map[string]TypeMetadata, error) {
-	metadata := make(map[string]TypeMetadata)
+func (l problemLoader) forEachTypeDir(testcaseRoot string, visit func(problemType, typePath string) error) error {
 	info, err := l.files.Stat(testcaseRoot)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return metadata, nil
+			return nil
 		}
-		return nil, err
+		return err
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("testcase root is not a directory: %s", testcaseRoot)
+		return fmt.Errorf("testcase root is not a directory: %s", testcaseRoot)
 	}
 
 	typeDirs, err := l.files.ReadDir(testcaseRoot)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, typeDir := range typeDirs {
 		if !typeDir.IsDir() {
 			continue
 		}
-		typePath := filepath.Join(testcaseRoot, typeDir.Name())
+		if err := visit(typeDir.Name(), filepath.Join(testcaseRoot, typeDir.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (l problemLoader) buildTypeMetadata(testcaseRoot string) (map[string]TypeMetadata, error) {
+	metadata := make(map[string]TypeMetadata)
+	err := l.forEachTypeDir(testcaseRoot, func(problemType, typePath string) error {
 		typeMeta, err := l.loadTypeMetadata(typePath)
 		if err != nil {
-			return nil, fmt.Errorf("load type metadata %s: %w", typeDir.Name(), err)
+			return fmt.Errorf("load type metadata %s: %w", problemType, err)
 		}
 		if typeMeta != nil {
-			metadata[typeDir.Name()] = *typeMeta
+			metadata[problemType] = *typeMeta
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return metadata, nil
 }

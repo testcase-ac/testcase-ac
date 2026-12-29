@@ -54,6 +54,10 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
+	unsupportedProblems, err := BuildUnsupportedProblems(testcaseRoot)
+	if err != nil {
+		fatal(err)
+	}
 	stressClient, err := makeStresserClient(context.Background(), settings)
 	if err != nil {
 		fatal(err)
@@ -66,11 +70,12 @@ func main() {
 		"mode", settings.StresserMode,
 		"problems", len(catalog),
 		"problem_types_with_metadata", len(typeMetadata),
+		"problem_types_with_unsupported", len(unsupportedProblems),
 		"catalog_build_ms", time.Since(buildStarted).Milliseconds(),
 		"heap_alloc_mb", float64(mem.Alloc)/1024.0/1024.0,
 	)
 
-	app := NewAppWithTypeMetadata(settings, catalog, typeMetadata, stressClient)
+	app := NewAppWithTypeMetadata(settings, catalog, typeMetadata, unsupportedProblems, stressClient)
 	if app.stats != nil {
 		defer app.stats.Close()
 	}

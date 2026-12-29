@@ -183,6 +183,13 @@ type HealthResponse struct {
 	ProblemsLoaded int    `json:"problemsLoaded"`
 }
 
+const (
+	errorCodeProblemNotFound    = "problem_not_found"
+	errorCodeProblemUnsupported = "problem_unsupported"
+)
+
 type errorResponse struct {
-	Detail string `json:"detail"`
+	Detail             string                        `json:"detail"`
+	Code               string                        `json:"code,omitempty"`
+	UnsupportedReasons []contracts.UnsupportedReason `json:"unsupportedReasons,omitempty"`
 }

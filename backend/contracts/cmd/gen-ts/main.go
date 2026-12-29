@@ -30,6 +30,7 @@ var enumTypes = []string{
 	"StressStatus",
 	"StressProgressStage",
 	"StressProgressSource",
+	"UnsupportedReason",
 }
 
 var structTypes = []reflect.Type{

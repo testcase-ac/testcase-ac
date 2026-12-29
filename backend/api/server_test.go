@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,7 +23,7 @@ import (
 )
 
 func newTestApp(settings Settings, catalog map[[2]string]Problem, client stresser.Client) *App {
-	return NewAppWithTypeMetadata(settings, catalog, nil, client)
+	return NewAppWithTypeMetadata(settings, catalog, nil, nil, client)
 }
 
 type fakeStresserClient struct {
@@ -580,6 +582,7 @@ func TestListProblemsIncludesTypeMetadataWhenFiltered(t *testing.T) {
 				},
 			},
 		},
+		nil,
 		okStresserClient{},
 	)
 
@@ -1209,4 +1212,94 @@ func TestListProblemsSearchHandlesSpacingPunctuationAndTokens(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGetProblemNotFoundAndUnsupported(t *testing.T) {
+	root := t.TempDir()
+	bojDir := filepath.Join(root, "boj")
+	if err := os.MkdirAll(bojDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(
+		filepath.Join(bojDir, "unsupported.yaml"),
+		[]byte("schemaVersion: 1\ninteractive:\n  - 23043\n  - 1000\njoke:\n  - 23043\n"),
+		0o644,
+	); err != nil {
+		t.Fatal(err)
+	}
+	unsupported, err := BuildUnsupportedProblems(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	catalog := map[[2]string]Problem{
+		{"boj", "1000"}: {
+			ProblemType:   "boj",
+			ExternalID:    "1000",
+			Title:         "A+B",
+			TimeLimitMS:   2000,
+			MemoryLimitMB: 256,
+		},
+	}
+	app := NewAppWithTypeMetadata(
+		Settings{RateLimitMax: 5, RateLimitWindowS: 10},
+		catalog,
+		nil,
+		unsupported,
+		okStresserClient{},
+	)
+
+	t.Run("missing problem returns problem_not_found", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/problems/boj/3333", nil)
+		rec := httptest.NewRecorder()
+		app.Handler().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404 (body=%s)", rec.Code, rec.Body.String())
+		}
+		var got errorResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("json.Unmarshal() error = %v", err)
+		}
+		if got.Code != errorCodeProblemNotFound {
+			t.Fatalf("code = %q, want %q", got.Code, errorCodeProblemNotFound)
+		}
+		if len(got.UnsupportedReasons) != 0 {
+			t.Fatalf("unsupportedReasons = %v, want empty", got.UnsupportedReasons)
+		}
+	})
+
+	t.Run("unsupported missing problem returns problem_unsupported with reasons", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/problems/boj/23043", nil)
+		rec := httptest.NewRecorder()
+		app.Handler().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404 (body=%s)", rec.Code, rec.Body.String())
+		}
+		var got errorResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("json.Unmarshal() error = %v", err)
+		}
+		if got.Code != errorCodeProblemUnsupported {
+			t.Fatalf("code = %q, want %q", got.Code, errorCodeProblemUnsupported)
+		}
+		wantReasons := []contracts.UnsupportedReason{
+			contracts.UnsupportedReasonInteractive,
+			contracts.UnsupportedReasonJoke,
+		}
+		if !slices.Equal(got.UnsupportedReasons, wantReasons) {
+			t.Fatalf("unsupportedReasons = %v, want %v", got.UnsupportedReasons, wantReasons)
+		}
+	})
+
+	t.Run("existing catalog problem still returns 200 even if listed in unsupported.yaml", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/problems/boj/1000", nil)
+		rec := httptest.NewRecorder()
+		app.Handler().ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+	})
 }

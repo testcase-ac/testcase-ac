@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { listProblems, submitStress } from "./api";
+import { getProblem, listProblems, submitStress } from "./api";
 import type { StressProgress, StressRequest } from "./types";
 
 const request: StressRequest = {
@@ -83,5 +83,30 @@ describe("listProblems", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toMatch(/\/api\/problems\?q=10845&limit=50&cursor=50$/);
     expect(init?.signal).toBe(controller.signal);
+  });
+});
+
+describe("getProblem error parsing", () => {
+  it("parses structured unsupported 404 details, drops unknown reasons, and deduplicates", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            detail: "Problem is not supported: boj/23043 (interactive)",
+            code: "problem_unsupported",
+            unsupportedReasons: ["interactive", "notARealReason", "interactive", "joke"],
+          }),
+          { status: 404, headers: { "Content-Type": "application/json" } },
+        ),
+      ),
+    );
+
+    await expect(getProblem("boj", "23043")).rejects.toMatchObject({
+      name: "ApiError",
+      status: 404,
+      code: "problem_unsupported",
+      unsupportedReasons: ["interactive", "joke"],
+    });
   });
 });

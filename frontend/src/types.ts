@@ -25,6 +25,7 @@ export type {
   StressStatus,
   TextWithMetadata,
   TruncationKind,
+  UnsupportedReason,
   Verdict,
 } from "./generated/contracts";
 
@@ -35,6 +36,7 @@ export {
   OPERATION_VALUES,
   STRESS_STATUS_VALUES,
   TRUNCATION_KIND_VALUES,
+  UNSUPPORTED_REASON_VALUES,
   VERDICT_VALUES,
 } from "./generated/contracts";
 

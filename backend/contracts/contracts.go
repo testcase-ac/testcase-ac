@@ -140,6 +140,18 @@ const (
 	StressProgressSourceSinglegen StressProgressSource = "singlegen"
 )
 
+type UnsupportedReason string
+
+const (
+	UnsupportedReasonInteractive            UnsupportedReason = "interactive"
+	UnsupportedReasonFunctionImplementation UnsupportedReason = "functionImplementation"
+	UnsupportedReasonTwoStep                UnsupportedReason = "twoStep"
+	UnsupportedReasonJoke                   UnsupportedReason = "joke"
+	UnsupportedReasonScoring                UnsupportedReason = "scoring"
+	UnsupportedReasonTextOnly               UnsupportedReason = "textOnly"
+	UnsupportedReasonPlatformSpecific       UnsupportedReason = "platformSpecific"
+)
+
 type CaseProvider struct {
 	Type     CaseProviderType `json:"type"`
 	ID       string           `json:"id"`

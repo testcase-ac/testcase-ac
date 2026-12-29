@@ -101,6 +101,18 @@ export const STRESS_PROGRESS_SOURCE_VALUES = [
 
 export type StressProgressSource = (typeof STRESS_PROGRESS_SOURCE_VALUES)[number];
 
+export const UNSUPPORTED_REASON_VALUES = [
+  "interactive",
+  "functionImplementation",
+  "twoStep",
+  "joke",
+  "scoring",
+  "textOnly",
+  "platformSpecific",
+] as const;
+
+export type UnsupportedReason = (typeof UNSUPPORTED_REASON_VALUES)[number];
+
 export interface CaseProvider {
   type: CaseProviderType;
   id: string;
