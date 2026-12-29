@@ -1,0 +1,50 @@
+name: 정답 코드 기여 (한국어)
+description: testcase.ac에 문제의 정답 코드를 기여합니다.
+body:
+  - type: input
+    id: problem
+    attributes:
+      label: 문제
+      placeholder: boj/3333
+    validations:
+      required: true
+  - type: input
+    id: submission-url
+    attributes:
+      label: 정답 제출 링크 또는 번호
+      description: BOJ의 경우 정답 확인을 위해 제출 링크나 번호를 적어 주세요.
+      placeholder: https://www.acmicpc.net/source/12345678
+  - type: dropdown
+    id: language
+    attributes:
+      label: 언어
+      options:
+        - cpp23
+        - cpp20
+        - cpp17
+        - cpp14
+        - c11
+        - c99
+        - python3
+        - pypy3
+        - java
+        - nodejs
+        - golang
+        - kotlin
+        - rust2021
+        - csharp
+        - 기타
+  - type: textarea
+    id: code
+    attributes:
+      label: 정답 코드
+      render: text
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 확인
+      options:
+        - label: 직접 작성한 100% 정답(AC) 코드이며 저장소의 MIT 라이선스 기여에 동의합니다.
+          required: true

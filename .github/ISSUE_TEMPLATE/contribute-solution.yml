@@ -1,0 +1,50 @@
+name: Contribute solution (English)
+description: Submit a verified accepted solution for a problem on testcase.ac.
+body:
+  - type: input
+    id: problem
+    attributes:
+      label: Problem
+      placeholder: boj/3333
+    validations:
+      required: true
+  - type: input
+    id: submission-url
+    attributes:
+      label: Accepted submission URL or ID
+      description: For BOJ, include the submission URL or ID to verify the accepted solution.
+      placeholder: https://www.acmicpc.net/source/12345678
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options:
+        - cpp23
+        - cpp20
+        - cpp17
+        - cpp14
+        - c11
+        - c99
+        - python3
+        - pypy3
+        - java
+        - nodejs
+        - golang
+        - kotlin
+        - rust2021
+        - csharp
+        - Other
+  - type: textarea
+    id: code
+    attributes:
+      label: Accepted solution code
+      render: text
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmation
+      options:
+        - label: This is a human-written full AC solution, and I agree to contribute it under the repository's MIT License.
+          required: true
