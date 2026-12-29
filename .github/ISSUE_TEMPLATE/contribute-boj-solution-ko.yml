@@ -1,19 +1,21 @@
-name: 정답 코드 기여 (한국어)
-description: testcase.ac에 문제의 정답 코드를 기여합니다.
+name: BOJ 정답 코드 기여 (한국어)
+description: testcase.ac에 BOJ 문제의 정답 코드를 기여합니다.
 body:
   - type: input
     id: problem
     attributes:
-      label: 문제
-      placeholder: boj/3333
+      label: BOJ 문제 번호
+      placeholder: "3333"
     validations:
       required: true
   - type: input
     id: submission-url
     attributes:
       label: 정답 제출 링크 또는 번호
-      description: BOJ의 경우 정답 확인을 위해 제출 링크나 번호를 적어 주세요.
+      description: 정답 확인을 위해 BOJ 제출 링크나 번호를 적어 주세요.
       placeholder: https://www.acmicpc.net/source/12345678
+    validations:
+      required: true
   - type: dropdown
     id: language
     attributes:
@@ -34,6 +36,8 @@ body:
         - rust2021
         - csharp
         - 기타
+    validations:
+      required: true
   - type: textarea
     id: code
     attributes:

@@ -1,19 +1,21 @@
-name: Contribute solution (English)
-description: Submit a verified accepted solution for a problem on testcase.ac.
+name: Contribute BOJ solution (English)
+description: Submit a verified accepted solution for a BOJ problem on testcase.ac.
 body:
   - type: input
     id: problem
     attributes:
-      label: Problem
-      placeholder: boj/3333
+      label: BOJ problem ID
+      placeholder: "3333"
     validations:
       required: true
   - type: input
     id: submission-url
     attributes:
       label: Accepted submission URL or ID
-      description: For BOJ, include the submission URL or ID to verify the accepted solution.
+      description: Include your BOJ submission URL or ID to verify the accepted solution.
       placeholder: https://www.acmicpc.net/source/12345678
+    validations:
+      required: true
   - type: dropdown
     id: language
     attributes:
@@ -34,6 +36,8 @@ body:
         - rust2021
         - csharp
         - Other
+    validations:
+      required: true
   - type: textarea
     id: code
     attributes:
