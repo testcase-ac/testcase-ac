@@ -41,6 +41,7 @@ Goal: improve problem material so real judge bugs are caught reliably, without f
 - **`generator_*`:**
   - Prefer updating a generator when small counterexamples reveal a missing input property that is easy to generate.
   - Don't heavily dilute existing modes; extract narrow corners to fixed testcases or large cases to `singlegen_*` instead.
+  - Comment each newly added mode with the bug class it targets.
 - **Fixed testcase:**
   - Use for a specific corner (e.g., a minimum bound) or anything hard to hit reliably in a generator.
   - Keep it small enough to trace by hand.
@@ -56,7 +57,7 @@ Goal: improve problem material so real judge bugs are caught reliably, without f
 - Replay target submissions (and any likely-correct batch submissions):
   - repeat runs for TLE/MLE;
   - check seed hit rate for generator edits.
-- Run `./tests/verify/run_problems.sh <problem path>`.
+- Run `./tests/verify/run_problems.sh <problem path>` (and optionally `--sanitize` after large C/C++ changes).
   - Aim for newly added cases to finish within 20% of the time limit on each reference.
   - `testcase.ac` may be slower than the real judge (and other valid solutions may be slower than the reference), so tight cases can falsely TLE judge-Accepted code.
 - If you widened `validator.cpp` or `generator_*`, verify `correct_*` handles the newly admitted corner cases.
@@ -64,4 +65,5 @@ Goal: improve problem material so real judge bugs are caught reliably, without f
 
 ### 5. Finish
 
-- Commit verified changes (when working in a supplied worktree) and concisely report what was done and why.
+- Commit verified changes (when working in a supplied worktree) using `<PROBLEM>: <bug class or reason>` (e.g., `BOJ 1700: cover frequency-vs-farthest-next-use eviction`).
+- Concisely report what was done and why.
