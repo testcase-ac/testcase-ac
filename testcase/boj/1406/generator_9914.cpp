@@ -57,15 +57,15 @@ int main(int argc, char* argv[]) {
 
     vector<Scenario> scenarios = {
         // 0: Tiny, fully random
-        {0, 5, 1, 5,   0.25, 0.25, 0.25, 0.25},
+        {1, 5, 1, 5,   0.25, 0.25, 0.25, 0.25},
         // 1: Medium, insert-heavy
         {1, 15, 10, 40, 0.2, 0.2, 0.1, 0.5},
         // 2: Delete & boundary heavy
-        {0, 10, 20, 60, 0.3, 0.1, 0.5, 0.1},
+        {1, 10, 20, 60, 0.3, 0.1, 0.5, 0.1},
         // 3: Move-only (string should stay same)
         {1, 20, 20, 60, 0.5, 0.5, 0.0, 0.0},
         // 4: Insert-heavy, some useless deletes
-        {0, 10, 20, 60, 0.1, 0.0, 0.1, 0.8},
+        {1, 10, 20, 60, 0.1, 0.0, 0.1, 0.8},
         // 5: Balanced, slightly larger
         {3, 25, 30, 80, 0.25, 0.25, 0.25, 0.25}
     };

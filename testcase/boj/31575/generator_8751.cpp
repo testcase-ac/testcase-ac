@@ -1,5 +1,6 @@
 #include "testlib.h"
 #include <vector>
+#include <utility>
 #include <cassert>
 using namespace std;
 
@@ -62,12 +63,74 @@ vector<vector<int>> buildPathGrid(int N, int M, bool addRandomAround, vector<vec
     return g;
 }
 
+bool pathWithDirs(const vector<vector<int>>& a, bool allowUp, bool allowLeft) {
+    int M = (int)a.size();
+    int N = (int)a[0].size();
+    if (a[0][0] == 0 || a[M - 1][N - 1] == 0) return false;
+    vector<vector<char>> vis(M, vector<char>(N, 0));
+    vector<pair<int, int>> st;
+    vis[0][0] = 1;
+    st.push_back({0, 0});
+    int dr[4] = {1, 0, -1, 0};
+    int dc[4] = {0, 1, 0, -1};
+    while (!st.empty()) {
+        auto [r, c] = st.back();
+        st.pop_back();
+        if (r == M - 1 && c == N - 1) return true;
+        for (int k = 0; k < 4; ++k) {
+            if (k == 2 && !allowUp) continue;
+            if (k == 3 && !allowLeft) continue;
+            int nr = r + dr[k];
+            int nc = c + dc[k];
+            if (0 <= nr && nr < M && 0 <= nc && nc < N && a[nr][nc] == 1 && !vis[nr][nc]) {
+                vis[nr][nc] = 1;
+                st.push_back({nr, nc});
+            }
+        }
+    }
+    return false;
+}
+
+vector<vector<int>> buildUpDetourGrid(int N, int M) {
+    // Requires N >= 5, M >= 2. Guarantees no right/down path and no right/down/left path,
+    // while guaranteeing a path that moves upward inside column cMid.
+    int rTop = rnd.next(0, M - 2);
+    int rBot = rnd.next(rTop + 1, M - 1);
+    int cLeft = rnd.next(1, N - 4);
+    int cRight = rnd.next(cLeft + 2, N - 2);
+    int cMid = rnd.next(cLeft + 1, cRight - 1);
+
+    int densType = rnd.next(0, 2);
+    int p = (densType == 0) ? 0 : (densType == 1) ? 35 : 65;
+    vector<vector<int>> g(M, vector<int>(N, 0));
+    for (int i = 0; i < M; ++i) {
+        for (int j = 0; j < N; ++j) {
+            g[i][j] = (rnd.next(0, 99) < p) ? 1 : 0;
+        }
+    }
+
+    // Carve an S-shaped path: down -> right -> up -> right -> down
+    for (int r = 0; r <= rBot; ++r) g[r][0] = 1;
+    for (int c = 0; c <= cMid; ++c) g[rBot][c] = 1;
+    for (int r = rBot; r >= rTop; --r) g[r][cMid] = 1;
+    for (int c = cMid; c < N; ++c) g[rTop][c] = 1;
+    for (int r = rTop; r < M; ++r) g[r][N - 1] = 1;
+
+    // Place vertical walls that block any right/down (or right/down/left) crossing
+    for (int r = 0; r < rBot; ++r) g[r][cLeft] = 0;
+    for (int r = rTop + 1; r < M; ++r) g[r][cRight] = 0;
+
+    return g;
+}
+
 int main(int argc, char* argv[]) {
     registerGen(argc, argv, 1);
 
-    int scenario = rnd.next(0, 9);
+    int scenario = rnd.next(0, 11);
     int N = 0, M = 0; // N: width (columns), M: height (rows)
     bool expectYes = true;
+    bool requireUpOnly = false;
+    bool requireLeftOnly = false;
     vector<vector<int>> g;
 
     switch (scenario) {
@@ -213,6 +276,30 @@ int main(int argc, char* argv[]) {
             }
             break;
         }
+        case 10: {
+            // Targets 4-dir / up-allowing DFS/BFS bugs: destination is reachable only via an upward move
+            expectYes = false;
+            requireUpOnly = true;
+            N = rnd.next(5, 10);
+            M = rnd.next(2, 7);
+            g = buildUpDetourGrid(N, M);
+            break;
+        }
+        case 11: {
+            // Targets 4-dir / left-allowing DFS/BFS bugs: destination is reachable only via a leftward move
+            expectYes = false;
+            requireLeftOnly = true;
+            N = rnd.next(2, 7);
+            M = rnd.next(5, 10);
+            vector<vector<int>> base = buildUpDetourGrid(M, N);
+            g.assign(M, vector<int>(N, 0));
+            for (int r = 0; r < M; ++r) {
+                for (int c = 0; c < N; ++c) {
+                    g[r][c] = base[c][r];
+                }
+            }
+            break;
+        }
     }
 
     // Ensure endpoints are passable
@@ -224,6 +311,14 @@ int main(int argc, char* argv[]) {
         assert(pathRightDown(g));
     } else {
         assert(!pathRightDown(g));
+    }
+    if (requireUpOnly) {
+        assert(pathWithDirs(g, true, false));
+        assert(!pathWithDirs(g, false, true));
+    }
+    if (requireLeftOnly) {
+        assert(pathWithDirs(g, false, true));
+        assert(!pathWithDirs(g, true, false));
     }
 
     // Output: N (width), M (height), then M rows of N integers

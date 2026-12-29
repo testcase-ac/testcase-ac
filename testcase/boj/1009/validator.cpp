@@ -4,8 +4,9 @@ using namespace std;
 int main(int argc, char* argv[]) {
     registerValidation(argc, argv);
 
-    // Number of test cases
-    int T = inf.readInt(1, 100000, "T");
+    // Number of test cases (statement leaves T unbounded; BOJ AC probe 105582965
+    // confirmed max(T) <= 430 on official data, while 105582848 WA confirmed > 400)
+    int T = inf.readInt(1, 430, "T");
     inf.readEoln();
 
     for (int tc = 0; tc < T; tc++) {

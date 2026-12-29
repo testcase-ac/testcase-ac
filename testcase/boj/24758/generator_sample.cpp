@@ -25,9 +25,11 @@ int main(int argc, char* argv[]) {
         2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37,
         41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97
     };
+    // Replace earlier composite values with real primes (> 2^32 - 1 and near 10^12)
+    // to catch 32-bit (signed/unsigned) truncation of large prime factors.
     const vector<long long> largePrimes = {
-        999983LL, 1000003LL, 1000033LL, 1000037LL, 999999996989LL,
-        999999997063LL
+        999983LL, 1000003LL, 1000033LL, 1000037LL, 4294967311LL,
+        999999999989LL
     };
     const vector<long long> mediumPrimes = {
         999983LL, 1000003LL, 1000033LL, 1000037LL

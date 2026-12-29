@@ -8,21 +8,37 @@ using namespace std;
 int main(int argc, char* argv[]) {
     registerGen(argc, argv, 1);
 
-    // Choose small size N between 2 and 10
-    int N = rnd.next(2, 10);
-
-    // Choose K biased low, high, or uniform
+    // Choose N: keep compact cases in [2, 10] for greedy/stack logic bugs,
+    // and include medium cases up to 29 digits (still hand-readable) so N - K
+    // exceeds 32-bit int and 64-bit integer limits.
+    int N;
     int K;
-    double p = rnd.next();
-    if (p < 0.33) {
-        // bias low: minimum of 2 samples from [0, N-2], +1 -> [1, N-1]
-        K = rnd.wnext(N-1, -2) + 1;
-    } else if (p < 0.66) {
-        // bias high: maximum of 2 samples from [0, N-2], +1 -> [1, N-1]
-        K = rnd.wnext(N-1, 2) + 1;
+    double sizeP = rnd.next();
+    if (sizeP < 0.5) {
+        N = rnd.next(2, 10);
+    } else if (sizeP < 0.8) {
+        // Bug class: 32-bit int overflow when reconstructing output as a numeric value
+        N = rnd.next(11, 29);
     } else {
-        // uniform from 1 to N-1
-        K = rnd.next(1, N-1);
+        // Bug class: 32-bit/64-bit integer overflow (N - K >= 21 > UINT64_MAX)
+        N = rnd.next(22, 29);
+    }
+
+    // Choose K biased low, high, or uniform (or small enough to force N - K >= 21)
+    if (sizeP >= 0.8) {
+        K = rnd.next(1, N - 21);
+    } else {
+        double p = rnd.next();
+        if (p < 0.33) {
+            // bias low: minimum of 2 samples from [0, N-2], +1 -> [1, N-1]
+            K = rnd.wnext(N-1, -2) + 1;
+        } else if (p < 0.66) {
+            // bias high: maximum of 2 samples from [0, N-2], +1 -> [1, N-1]
+            K = rnd.wnext(N-1, 2) + 1;
+        } else {
+            // uniform from 1 to N-1
+            K = rnd.next(1, N-1);
+        }
     }
 
     // Build the N-digit number string according to a random pattern

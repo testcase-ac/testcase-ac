@@ -5,12 +5,12 @@ using namespace std;
 int main(int argc, char* argv[]) {
     registerValidation(argc, argv);
 
-    // Read initial string: only lowercase letters, length up to 100000 (empty allowed)
-    // Using a permissive regex then enforcing length bound.
-    string initial = inf.readLine("[a-z]*", "initial_string");
+    // CHECK: statement says "length is N, does not exceed 100,000" without explicitly allowing
+    // an empty initial line; reject empty input per local default (and BOJ 1406 references use `cin >> s`).
+    string initial = inf.readLine("[a-z]+", "initial_string");
     int N = initial.length();
-    ensuref(N <= 100000,
-            "Initial string length %d exceeds limit 100000", N);
+    ensuref(1 <= N && N <= 100000,
+            "Initial string length %d out of range [1, 100000]", N);
     // Capacity constraint: editor holds up to 600000 characters at any time
     long long cur_len = N;
     ensuref(cur_len <= 600000,

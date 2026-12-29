@@ -33,7 +33,7 @@ int main(void) {
       ll low = lower_bound(arr_m, arr_m + N * N, -x) - arr_m;
       ll high = upper_bound(arr_m, arr_m + N * N, -x) - arr_m;
 
-      if (-x == arr_m[low]) result += (high - low);
+      result += (high - low);
     }
   }
 

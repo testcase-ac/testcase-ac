@@ -76,10 +76,22 @@ static vector<string> stripedBoard(int r, int c) {
     return board;
 }
 
+static vector<string> diagonalBoard(int r, int c) {
+    string letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    shuffle(letters.begin(), letters.end());
+    vector<string> board(r, string(c, 'A'));
+    for (int i = 0; i < r; ++i) {
+        for (int j = 0; j < c; ++j) {
+            board[i][j] = letters[(i + j) % (int)letters.size()];
+        }
+    }
+    return board;
+}
+
 int main(int argc, char* argv[]) {
     registerGen(argc, argv, 1);
 
-    int mode = rnd.next(5);
+    int mode = rnd.next(6);
     int r, c;
     vector<string> board;
 
@@ -102,10 +114,16 @@ int main(int argc, char* argv[]) {
         r = rnd.next(2, 12);
         c = rnd.next(2, 12);
         board = stripedBoard(r, c);
-    } else {
+    } else if (mode == 4) {
         r = rnd.next(10, 20);
         c = rnd.next(10, 20);
         board = randomBoard(r, c);
+    } else {
+        // Anti-diagonal bands produce ~10M-20M paths for un-deduplicated DFS/BFS
+        // while keeping only R * C distinct (r, c, bitmask) states.
+        r = rnd.next(13, 14);
+        c = (r == 13) ? rnd.next(13, 14) : 13;
+        board = diagonalBoard(r, c);
     }
 
     printBoard(board);
