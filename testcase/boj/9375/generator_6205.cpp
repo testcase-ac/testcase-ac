@@ -19,6 +19,11 @@ int main(int argc, char* argv[]) {
     int T = rnd.next(1, 3);
     println(T);
 
+    // Optionally reuse category names across test cases to expose stale-state bugs
+    bool shareTypes = (T >= 2 && rnd.next() < 0.7);
+    double reuseProb = shareTypes ? rnd.next(0.5, 1.0) : 0.0;
+    vector<string> seenTypes;
+
     for (int tc = 0; tc < T; tc++) {
         // Number of clothes
         int n = rnd.next(0, 20);
@@ -38,16 +43,31 @@ int main(int argc, char* argv[]) {
             cnt[idx]++;
         }
 
-        // Generate unique type names
+        // Generate unique type names, optionally reusing earlier test cases' types
         vector<string> types;
         set<string> usedTypes;
-        for (int i = 0; i < t; i++) {
+        if (shareTypes && !seenTypes.empty()) {
+            vector<string> pool = seenTypes;
+            shuffle(pool.begin(), pool.end());
+            for (const string& s : pool) {
+                if ((int)types.size() >= t) break;
+                if (usedTypes.count(s)) continue;
+                if (rnd.next() < reuseProb) {
+                    types.push_back(s);
+                    usedTypes.insert(s);
+                }
+            }
+        }
+        while ((int)types.size() < t) {
             string s;
             do {
                 s = randStr(rnd.next(3, 8));
             } while (usedTypes.count(s));
             usedTypes.insert(s);
             types.push_back(s);
+            if (shareTypes) {
+                seenTypes.push_back(s);
+            }
         }
 
         // Generate items

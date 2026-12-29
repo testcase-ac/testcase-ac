@@ -65,12 +65,21 @@ TestCase makeCase(int mode) {
             e = rnd.next(1, 100);
             if (s == e) e = 1;
         }
-    } else {
+    } else if (mode == 5) {
         n = rnd.next(2, 1000000000);
         s = rnd.next(1, n);
         int offset = rnd.next(1, n - 1);
         e = s + offset;
         if (e > n) e -= n;
+    } else {
+        n = rnd.next(4, 60);
+        if (rnd.next(2) == 0) {
+            s = rnd.next(3, n - 1);
+            e = 1;
+        } else {
+            s = rnd.next(2, n - 2);
+            e = n;
+        }
     }
 
     return {n, s, e};
@@ -83,11 +92,11 @@ int main(int argc, char* argv[]) {
     vector<TestCase> cases;
     cases.reserve(t);
 
-    for (int mode = 0; mode < 6 && static_cast<int>(cases.size()) < t; ++mode) {
+    for (int mode = 0; mode < 7 && static_cast<int>(cases.size()) < t; ++mode) {
         cases.push_back(makeCase(mode));
     }
     while (static_cast<int>(cases.size()) < t) {
-        cases.push_back(makeCase(rnd.next(0, 5)));
+        cases.push_back(makeCase(rnd.next(0, 6)));
     }
 
     shuffle(cases.begin(), cases.end());

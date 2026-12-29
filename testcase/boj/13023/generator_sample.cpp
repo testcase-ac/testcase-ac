@@ -14,7 +14,9 @@ int main(int argc, char* argv[]) {
     registerGen(argc, argv, 1);
 
     int n = rnd.next(5, 14);
-    int mode = rnd.next(5);
+    int mode = rnd.next(6);
+    bool flowerMode = (mode == 5);
+    int flowerHub = -1;
     set<pair<int, int>> used;
 
     if (mode == 0) {
@@ -53,7 +55,7 @@ int main(int argc, char* argv[]) {
 
         int len = rnd.next(5, n);
         for (int i = 0; i < len; ++i) addEdge(used, cycle[i], cycle[(i + 1) % len]);
-    } else {
+    } else if (mode == 4) {
         double density = rnd.next(0.05, 0.35);
         for (int a = 0; a < n; ++a) {
             for (int b = a + 1; b < n; ++b) {
@@ -64,6 +66,18 @@ int main(int argc, char* argv[]) {
             int a = rnd.next(n);
             int b = rnd.next(n - 1);
             if (b >= a) ++b;
+            addEdge(used, a, b);
+        }
+    } else {
+        // Multi-triangle flower sharing a hub to catch DFS without backtracking.
+        int k = rnd.next(2, 5);
+        n = 2 * k + 1;
+        flowerHub = 0;
+        for (int i = 0; i < k; ++i) {
+            int a = 1 + 2 * i;
+            int b = 2 + 2 * i;
+            addEdge(used, 0, a);
+            addEdge(used, 0, b);
             addEdge(used, a, b);
         }
     }
@@ -79,7 +93,26 @@ int main(int argc, char* argv[]) {
         if (rnd.next(2)) swap(a, b);
         edges.push_back({a, b});
     }
-    shuffle(edges.begin(), edges.end());
+    if (flowerMode) {
+        int hub = label[flowerHub];
+        vector<pair<int, int>> hubEdges, otherEdges;
+        for (auto e : edges) {
+            if (e.first == hub || e.second == hub) hubEdges.push_back(e);
+            else otherEdges.push_back(e);
+        }
+        shuffle(hubEdges.begin(), hubEdges.end());
+        shuffle(otherEdges.begin(), otherEdges.end());
+        edges.clear();
+        if (rnd.next(4) != 0) {
+            edges.insert(edges.end(), hubEdges.begin(), hubEdges.end());
+            edges.insert(edges.end(), otherEdges.begin(), otherEdges.end());
+        } else {
+            edges.insert(edges.end(), otherEdges.begin(), otherEdges.end());
+            edges.insert(edges.end(), hubEdges.begin(), hubEdges.end());
+        }
+    } else {
+        shuffle(edges.begin(), edges.end());
+    }
 
     println(n, (int)edges.size());
     for (auto [a, b] : edges) println(a, b);

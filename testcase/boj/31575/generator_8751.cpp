@@ -65,8 +65,9 @@ vector<vector<int>> buildPathGrid(int N, int M, bool addRandomAround, vector<vec
 int main(int argc, char* argv[]) {
     registerGen(argc, argv, 1);
 
-    int scenario = rnd.next(0, 6);
+    int scenario = rnd.next(0, 9);
     int N = 0, M = 0; // N: width (columns), M: height (rows)
+    bool expectYes = true;
     vector<vector<int>> g;
 
     switch (scenario) {
@@ -132,14 +133,98 @@ int main(int argc, char* argv[]) {
             }
             break;
         }
+        case 7: {
+            // Single row or column with at least one blocked cell
+            expectYes = false;
+            bool isRow = (rnd.next(0, 1) == 0);
+            if (isRow) {
+                M = 1;
+                N = rnd.next(3, 15);
+            } else {
+                N = 1;
+                M = rnd.next(3, 15);
+            }
+            int densType = rnd.next(0, 1);
+            int p = (densType == 0) ? 50 : 80;
+            g.assign(M, vector<int>(N, 1));
+            for (int i = 0; i < M; ++i) {
+                for (int j = 0; j < N; ++j) {
+                    if ((i == 0 && j == 0) || (i == M - 1 && j == N - 1)) continue;
+                    g[i][j] = (rnd.next(0, 99) < p) ? 1 : 0;
+                }
+            }
+            if (isRow) {
+                int c = rnd.next(1, N - 2);
+                g[0][c] = 0;
+            } else {
+                int r = rnd.next(1, M - 2);
+                g[r][0] = 0;
+            }
+            break;
+        }
+        case 8: {
+            // Small disconnected grid (random, with anti-diagonal cut fallback)
+            expectYes = false;
+            N = rnd.next(2, 6);
+            M = rnd.next(2, 6);
+            int densType = rnd.next(0, 2);
+            int p = (densType == 0) ? 20 : (densType == 1) ? 40 : 60;
+            bool found = false;
+            for (int attempt = 0; attempt < 50 && !found; ++attempt) {
+                g.assign(M, vector<int>(N, 0));
+                for (int i = 0; i < M; ++i) {
+                    for (int j = 0; j < N; ++j) {
+                        g[i][j] = (rnd.next(0, 99) < p) ? 1 : 0;
+                    }
+                }
+                g[0][0] = 1;
+                g[M - 1][N - 1] = 1;
+                if (!pathRightDown(g)) found = true;
+            }
+            if (!found) {
+                int d = rnd.next(1, M + N - 3);
+                for (int i = 0; i < M; ++i) {
+                    int j = d - i;
+                    if (0 <= j && j < N) g[i][j] = 0;
+                }
+            }
+            break;
+        }
+        case 9: {
+            // Grid with a completely blocked barrier row or column
+            expectYes = false;
+            N = rnd.next(4, 12);
+            M = rnd.next(4, 12);
+            int densType = rnd.next(0, 2);
+            int p = (densType == 0) ? 30 : (densType == 1) ? 60 : 80;
+            g.assign(M, vector<int>(N, 0));
+            for (int i = 0; i < M; ++i) {
+                for (int j = 0; j < N; ++j) {
+                    g[i][j] = (rnd.next(0, 99) < p) ? 1 : 0;
+                }
+            }
+            bool useRow = (rnd.next(0, 1) == 0);
+            if (useRow) {
+                int r = rnd.next(1, M - 2);
+                for (int j = 0; j < N; ++j) g[r][j] = 0;
+            } else {
+                int c = rnd.next(1, N - 2);
+                for (int i = 0; i < M; ++i) g[i][c] = 0;
+            }
+            break;
+        }
     }
 
     // Ensure endpoints are passable
     g[0][0] = 1;
     g[M - 1][N - 1] = 1;
 
-    // Safety check: ensure a right/down-only path exists
-    assert(pathRightDown(g));
+    // Safety check: ensure reachability matches the scenario
+    if (expectYes) {
+        assert(pathRightDown(g));
+    } else {
+        assert(!pathRightDown(g));
+    }
 
     // Output: N (width), M (height), then M rows of N integers
     println(N, M);
