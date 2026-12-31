@@ -110,13 +110,15 @@ Random test generator. A file is loaded as a generator when its filename starts
 with `generator`. Example: `generator_random.cpp`. The executable must accept
 the seed as its first command-line argument and produce the same output for the
 same seed. Generators using `testlib.h` automatically receive the seed as the
-first command-line argument.
+first command-line argument. Generated inputs must be at most 16 MiB
+(16777216 bytes).
 
 ### Single Generator Code (`singlegen_*`) (optional)
 
 Generator that produces fixed output. Use it when the output is too large to
 commit as text. A file is loaded as a single generator when its filename starts
-with `singlegen`. Example: `singlegen_large.py`.
+with `singlegen`. Example: `singlegen_large.py`. Generated inputs must be at
+most 80 MiB (83886080 bytes).
 
 ### Fixed Testcases (`testcase_*` / `.in`) (optional)
 
@@ -128,7 +130,7 @@ Plaintext fixed testcases. A file is recognized as a fixed testcase when:
 Statement samples should use `sample_{i}.in` and, when the official output is
 available, `sample_{i}.out`.
 
-Fixed testcases must be at most 2 MiB (2097152 bytes). Add larger inputs as
+Fixed testcases must be at most 1 MiB (1048576 bytes). Add larger inputs as
 `generator_*` or `singlegen_*` files.
 
 ### Fixed Answer Files (optional)
@@ -148,7 +150,7 @@ is selected by these rules:
 
 Verification checks that reference solution output matches the answer file.
 When `checker.cpp` exists, verification uses the checker. Otherwise it uses the
-default output comparison.
+default output comparison. Fixed answer files must be at most 1 MiB (1048576 bytes).
 
 ### `validator.cpp` (required except output-only)
 

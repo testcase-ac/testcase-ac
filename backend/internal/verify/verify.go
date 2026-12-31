@@ -18,9 +18,11 @@ const (
 	GeneratorRuns              = 100
 	MinimumDistinctGeneratorIO = 3
 	bytesPerMiB                = 1024 * 1024
-	MaxFixedTestcaseBytes      = 2 * bytesPerMiB
-	// BOJ 2170 has a valid max-size generated input of 23,000,008 bytes; keep this limit above that.
-	MaxGeneratedTestcaseBytes  = 32 * bytesPerMiB
+	MaxFixedTestcaseBytes      = 1 * bytesPerMiB
+	MaxAnswerFileBytes         = 1 * bytesPerMiB
+	MaxGeneratorTestcaseBytes  = 16 * bytesPerMiB
+	// BOJ 15719 has a valid max-size input of ~75.2 MiB (78,888,905 bytes at N=10^7); align with executor.MaxRunStdoutBytes.
+	MaxSinglegenTestcaseBytes  = 80 * bytesPerMiB
 	MaxStressEventPayloadBytes = 5 * bytesPerMiB
 	generatorTimeoutSeconds    = 2
 	helperMemoryMB             = 1024
@@ -198,8 +200,8 @@ func verifyTestcaseText(report *VerifyReport, filename, content string) {
 func verifyAnswerFiles(report *VerifyReport, answerFiles []loader.AnswerFile) {
 	seenProviders := map[string]string{}
 	for _, answer := range answerFiles {
-		if len(answer.Content) > MaxGeneratedTestcaseBytes {
-			report.AddFinding(SeverityError, StageStatic, answer.Filename, nil, fmt.Sprintf("answer file exceeds %d bytes", MaxGeneratedTestcaseBytes), "", "")
+		if len(answer.Content) > MaxAnswerFileBytes {
+			report.AddFinding(SeverityError, StageStatic, answer.Filename, nil, fmt.Sprintf("answer file exceeds %d bytes", MaxAnswerFileBytes), "", "")
 		}
 		if previous, ok := seenProviders[answer.TargetProviderFilename]; ok {
 			report.AddFinding(SeverityError, StageStatic, answer.Filename, nil, fmt.Sprintf("answer file duplicates provider %s already covered by %s", answer.TargetProviderFilename, previous), "", "")
@@ -264,9 +266,8 @@ func (v verifier) verifyInputs(ctx context.Context, report *VerifyReport, proble
 	}
 
 	for _, testcase := range problem.Testcases {
-		content := testcase.Content
-		if validGeneratedSize(report, StageStatic, testcase.Filename, nil, content) {
-			inputs.verify(ctx, testInput{Content: content, Filename: testcase.Filename})
+		if len(testcase.Content) <= MaxFixedTestcaseBytes {
+			inputs.verify(ctx, testInput{Content: testcase.Content, Filename: testcase.Filename})
 		}
 	}
 	for _, singlegen := range problem.Singlegens {
@@ -274,7 +275,7 @@ func (v verifier) verifyInputs(ctx context.Context, report *VerifyReport, proble
 		if program == nil {
 			continue
 		}
-		first := v.run(ctx, *program, "", nil, generatorLimits())
+		first := v.run(ctx, *program, "", nil, generatorLimits(MaxSinglegenTestcaseBytes))
 		if !first.Success {
 			report.addExecution(StageSinglegen, singlegen.Filename, nil, "singlegen execution failed", first)
 			continue
@@ -282,7 +283,7 @@ func (v verifier) verifyInputs(ctx context.Context, report *VerifyReport, proble
 		firstOut := first.Stdout
 		if options.Mode != VerifyModeValidateInputs {
 			v.sleep(time.Second)
-			second := v.run(ctx, *program, "", nil, generatorLimits())
+			second := v.run(ctx, *program, "", nil, generatorLimits(MaxSinglegenTestcaseBytes))
 			if !second.Success {
 				report.addExecution(StageSinglegen, singlegen.Filename, nil, "singlegen repeat execution failed", second)
 				continue
@@ -293,9 +294,7 @@ func (v verifier) verifyInputs(ctx context.Context, report *VerifyReport, proble
 				continue
 			}
 		}
-		if validGeneratedSize(report, StageSinglegen, singlegen.Filename, nil, firstOut) {
-			inputs.verify(ctx, testInput{Content: firstOut, Filename: singlegen.Filename})
-		}
+		inputs.verify(ctx, testInput{Content: firstOut, Filename: singlegen.Filename})
 	}
 	for _, generator := range problem.Generators {
 		program := compiled[generator.Filename]
@@ -328,16 +327,12 @@ func (v verifier) verifyInputs(ctx context.Context, report *VerifyReport, proble
 }
 
 func (v verifier) runGenerator(ctx context.Context, report *VerifyReport, filename string, program executor.CompiledProgram, seed int) (string, bool) {
-	result := v.run(ctx, program, "", []string{fmt.Sprintf("%d", seed)}, generatorLimits())
+	result := v.run(ctx, program, "", []string{fmt.Sprintf("%d", seed)}, generatorLimits(MaxGeneratorTestcaseBytes))
 	if !result.Success {
 		report.addExecution(StageGenerator, filename, &seed, "generator execution failed", result)
 		return "", false
 	}
-	output := result.Stdout
-	if !validGeneratedSize(report, StageGenerator, filename, &seed, output) {
-		return "", false
-	}
-	return output, true
+	return result.Stdout, true
 }
 
 func fingerprintOutput(seed maphash.Seed, output string) outputFingerprint {
@@ -357,16 +352,8 @@ func limitsFor(problem loader.Problem, language contracts.Language) executor.Lim
 	return executor.Limits{TimeSeconds: timeSeconds, MemoryMB: memoryMB}
 }
 
-func generatorLimits() executor.Limits {
-	return executor.Limits{TimeSeconds: generatorTimeoutSeconds, MemoryMB: helperMemoryMB, StdoutBytes: MaxGeneratedTestcaseBytes, StderrBytes: executor.MaxRunStderrBytes}
-}
-
-func validGeneratedSize(report *VerifyReport, stage Stage, filename string, seed *int, output string) bool {
-	if len(output) > MaxGeneratedTestcaseBytes {
-		report.AddFinding(SeverityError, stage, filename, seed, fmt.Sprintf("generated testcase exceeds %d bytes", MaxGeneratedTestcaseBytes), "", "")
-		return false
-	}
-	return true
+func generatorLimits(maxStdoutBytes int) executor.Limits {
+	return executor.Limits{TimeSeconds: generatorTimeoutSeconds, MemoryMB: helperMemoryMB, StdoutBytes: maxStdoutBytes, StderrBytes: executor.MaxRunStderrBytes}
 }
 
 // addExecution records a failure for an executed artifact without input-provider context.

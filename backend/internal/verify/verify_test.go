@@ -884,26 +884,30 @@ func TestDuplicateAnswerFilesForProviderFailsStatically(t *testing.T) {
 }
 
 func TestLargeFixedTestcaseFileFailsStatically(t *testing.T) {
-	// Given: a committed fixed testcase file larger than 2 MiB.
+	// Given: a committed fixed testcase file larger than 1 MiB.
+	fake := newFakeExecutor()
 	problem := fakeProblem(
 		[]string{"correct_a.py"},
 		&loader.CodeFile{Filename: "validator.cpp", Language: contracts.LanguageCpp23},
-		[]loader.TestcaseFile{{Filename: "testcase_large.txt", Content: strings.Repeat("1", 2*1024*1024+1)}},
+		[]loader.TestcaseFile{{Filename: "testcase_large.txt", Content: strings.Repeat("1", 1*1024*1024+1)}},
 		false,
 	)
 
 	// When: verification performs static checks.
-	report := fakeVerifier(newFakeExecutor()).verifyProblem(context.Background(), problem)
+	report := fakeVerifier(fake).verifyProblem(context.Background(), problem)
 
-	// Then: the contributor sees the fixed-file limit and generator/singlegen guidance.
+	// Then: the contributor sees the fixed-file limit and oversized fixed input is not executed.
 	finding, ok := findFinding(report, SeverityError, StageStatic, "testcase_large.txt")
 	if !ok {
 		t.Fatalf("expected fixed testcase size finding, got %+v", report.Findings)
 	}
-	for _, want := range []string{"2097152 bytes", "generator_*", "singlegen_*"} {
+	for _, want := range []string{"1048576 bytes", "generator_*", "singlegen_*"} {
 		if !strings.Contains(finding.Message, want) {
 			t.Fatalf("finding message = %q, want to contain %q", finding.Message, want)
 		}
+	}
+	if len(fake.calls) != 0 {
+		t.Fatalf("oversized fixed testcase should not run validator or correct, got calls: %v", fake.calls)
 	}
 }
 
@@ -913,7 +917,7 @@ func TestStressPayloadEstimateFailsWhenDefaultDispatchWouldExceedLimit(t *testin
 	problem := fakeProblem(
 		[]string{"correct_a.py"},
 		&loader.CodeFile{Filename: "validator.cpp", Language: contracts.LanguageCpp23},
-		[]loader.TestcaseFile{{Filename: "testcase_large.in", Content: strings.Repeat("1", 2*1024*1024)}},
+		[]loader.TestcaseFile{{Filename: "testcase_large.in", Content: strings.Repeat("1", 1*1024*1024)}},
 		false,
 	)
 	problem.Generators = []loader.CodeFile{{
@@ -923,7 +927,7 @@ func TestStressPayloadEstimateFailsWhenDefaultDispatchWouldExceedLimit(t *testin
 	}}
 	problem.Singlegens = []loader.CodeFile{{
 		Filename: "singlegen_large.py",
-		Content:  strings.Repeat("s", 2*1024*1024),
+		Content:  strings.Repeat("s", 3*1024*1024),
 		Language: contracts.LanguagePython3,
 	}}
 
@@ -947,7 +951,7 @@ func TestStressPayloadEstimateFailsWhenDefaultDispatchWouldExceedLimit(t *testin
 }
 
 func TestFixedTestcaseUnderRaisedLimitDoesNotFailSizeCheck(t *testing.T) {
-	// Given: a fixed testcase larger than the old 8 KiB cap but under 2 MiB.
+	// Given: a fixed testcase larger than the old 8 KiB cap but under 1 MiB.
 	problem := fakeProblem(
 		[]string{"correct_a.py"},
 		&loader.CodeFile{Filename: "validator.cpp", Language: contracts.LanguageCpp23},
@@ -961,6 +965,72 @@ func TestFixedTestcaseUnderRaisedLimitDoesNotFailSizeCheck(t *testing.T) {
 	// Then: the fixed testcase size rule does not reject the official-data-sized input.
 	if finding, ok := findFinding(report, SeverityError, StageStatic, "testcase_data_5.in"); ok {
 		t.Fatalf("unexpected fixed testcase size finding: %+v", finding)
+	}
+}
+
+func TestAnswerFileSizeLimit(t *testing.T) {
+	problem := fakeProblem(
+		nil,
+		&loader.CodeFile{Filename: "validator.cpp", Language: contracts.LanguageCpp23},
+		[]loader.TestcaseFile{
+			{Filename: "testcase_ok.in", Content: "1\n"},
+			{Filename: "testcase_big.in", Content: "2\n"},
+		},
+		false,
+	)
+	problem.AnswerFiles = []loader.AnswerFile{
+		{Filename: "testcase_ok.out", Content: strings.Repeat("1", 1*1024*1024), TargetProviderFilename: "testcase_ok.in"},
+		{Filename: "testcase_big.out", Content: strings.Repeat("1", 1*1024*1024+1), TargetProviderFilename: "testcase_big.in"},
+	}
+
+	report := fakeVerifier(newFakeExecutor()).verifyProblem(context.Background(), problem)
+
+	if finding, ok := findFinding(report, SeverityError, StageStatic, "testcase_ok.out"); ok {
+		t.Fatalf("unexpected answer file size finding for 1 MiB answer: %+v", finding)
+	}
+	finding, ok := findFinding(report, SeverityError, StageStatic, "testcase_big.out")
+	if !ok {
+		t.Fatalf("expected answer file size finding, got %+v", report.Findings)
+	}
+	if !strings.Contains(finding.Message, "1048576 bytes") {
+		t.Fatalf("finding message = %q, want to contain %q", finding.Message, "1048576 bytes")
+	}
+}
+
+func TestGeneratorAndSinglegenStdoutLimits(t *testing.T) {
+	if MaxSinglegenTestcaseBytes > executor.MaxRunStdoutBytes {
+		t.Fatalf("MaxSinglegenTestcaseBytes = %d exceeds executor.MaxRunStdoutBytes = %d", MaxSinglegenTestcaseBytes, executor.MaxRunStdoutBytes)
+	}
+
+	fake := newFakeExecutor()
+	problem := fakeProblem(
+		nil,
+		&loader.CodeFile{Filename: "validator.cpp", Language: contracts.LanguageCpp23},
+		nil,
+		false,
+	)
+	problem.Generators = []loader.CodeFile{{Filename: "generator_a.py", Language: contracts.LanguagePython3, Content: "generator_a.py"}}
+	problem.Singlegens = []loader.CodeFile{{Filename: "singlegen_a.py", Language: contracts.LanguagePython3, Content: "singlegen_a.py"}}
+
+	_ = fakeVerifier(fake).verifyProblem(context.Background(), problem)
+
+	if got := fake.runLimits["generator_a.py"]; len(got) != GeneratorRuns+1 {
+		t.Fatalf("generator run count = %d, want %d", len(got), GeneratorRuns+1)
+	} else {
+		for i, limits := range got {
+			if limits.StdoutBytes != 16*1024*1024 {
+				t.Fatalf("generator run %d StdoutBytes = %d, want %d", i, limits.StdoutBytes, 16*1024*1024)
+			}
+		}
+	}
+	if got := fake.runLimits["singlegen_a.py"]; len(got) != 2 {
+		t.Fatalf("singlegen run count = %d, want 2 (initial + determinism repeat)", len(got))
+	} else {
+		for i, limits := range got {
+			if limits.StdoutBytes != 80*1024*1024 {
+				t.Fatalf("singlegen run %d StdoutBytes = %d, want %d", i, limits.StdoutBytes, 80*1024*1024)
+			}
+		}
 	}
 }
 
@@ -1012,6 +1082,7 @@ type fakeExecutor struct {
 	calls                 []string
 	checkerCalls          []string
 	rawRunInputs          map[string][]string
+	runLimits             map[string][]executor.Limits
 }
 
 func newFakeExecutor() *fakeExecutor {
@@ -1022,6 +1093,7 @@ func newFakeExecutor() *fakeExecutor {
 		compileResultsByCode:  map[string]executor.CompileResult{},
 		compileSanitized:      map[string]bool{},
 		rawRunInputs:          map[string][]string{},
+		runLimits:             map[string][]executor.Limits{},
 	}
 }
 
@@ -1049,8 +1121,9 @@ func (f *fakeExecutor) setCompileResult(code string, result executor.CompileResu
 	f.compileResultsByCode[code] = result
 }
 
-func (f *fakeExecutor) Run(_ context.Context, program executor.CompiledProgram, input string, args []string, _ executor.Limits) executor.ExecutionResult {
+func (f *fakeExecutor) Run(_ context.Context, program executor.CompiledProgram, input string, args []string, limits executor.Limits) executor.ExecutionResult {
 	f.rawRunInputs[program.Dir] = append(f.rawRunInputs[program.Dir], input)
+	f.runLimits[program.Dir] = append(f.runLimits[program.Dir], limits)
 	key := newRunCall(program.Dir, input, args)
 	call := fmt.Sprintf("run %s input=%s", key.program, key.input)
 	if len(args) > 0 {
