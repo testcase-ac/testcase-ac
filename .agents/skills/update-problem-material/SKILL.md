@@ -28,12 +28,13 @@ Goal: improve problem material so real judge bugs are caught reliably, without f
 ### 2. Decide whether to repair
 
 - Prefer ordinary inputs or boundaries the statement clearly requires.
+- Treat the statement and released/judge-verified evidence as authority over `validator.cpp`: repo validators are approximations and may be too loose (e.g., an invented cap on an unstated `T` or omitted constraints), so don't rely on a permissive `validator.cpp` alone to justify borderline inputs or unstated scale.
 - Stop and report without editing if catching the bug only works via:
   - formatting, whitespace/empty input, precision/tie-breaking, or scale/workload not backed by the statement, samples, or released tests;
   - runtime- or implementation-specific exploits (e.g., hash collisions, pivot-tuned quicksort) rather than genuine algorithmic flaws.
 - If an existing `correct_*` or judge-accepted solution fails your candidate case:
   - **Unrepresentative/borderline edge:** try a more ordinary input, or stop and report.
-  - **Ordinary or explicitly required input:** keep the case, and fix `correct_*` if it failed.
+  - **Ordinary or explicitly required input:** keep the case, and fix or remove `correct_*` if it failed.
 - If a problem has both a clean fix and a separate risky case, apply only the clean fix and report the risky part.
 
 ### 3. Implement the repair
@@ -50,8 +51,12 @@ Goal: improve problem material so real judge bugs are caught reliably, without f
   - Use when the failure needs a large input.
   - For TLE cases, size it to time out the same slow algorithm even in a fast language (like C++), not just a slow archived submission.
   - Prefer Python over C++ unless generation itself is too slow.
-- **`validator.cpp` / `correct_*` / `checker.cpp`:**
-  - Patch only for a clear defect on an ordinary or explicitly required case.
+- **`correct_*`:**
+  - `correct_*` files represent judge-verified AC code, so keep edits to small, clearly equivalent bugfixes (like a missing guard or bounds check).
+  - If a `correct_*` is fundamentally broken, delete it when another working `correct_*` exists; if it's the only reference and needs a large rewrite, stop and report so a human can verify a replacement on the real judge.
+- **`validator.cpp` / `checker.cpp`:**
+  - Tighten or fix `validator.cpp` only when the statement or judge evidence supports it.
+  - Add or edit `checker.cpp` only when the problem genuinely requires custom judging (multiple valid answers, tolerance, etc.).
 
 ### 4. Verify
 
