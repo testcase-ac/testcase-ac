@@ -13,6 +13,7 @@ require (
 	github.com/go-playground/validator/v10 v10.30.5
 	go.yaml.in/yaml/v3 v3.0.5
 	modernc.org/sqlite v1.61.0
+	pgregory.net/rapid v1.3.0
 )
 
 require (
