@@ -22,6 +22,8 @@ textOnly:
   - 27719
 platformSpecific:
   - 7287
+esotericLanguage:
+  - 1809
 ```
 
 Each entry is the problem's `externalId` (path under `testcase/<problemType>/`), such as a BOJ problem number (`23043` -> `testcase/boj/23043`) or a nested ID (`2026/1/high/4` -> `testcase/koi/2026/1/high/4`). An ID may appear under multiple reasons; use `#` comments for brief notes if needed.
@@ -43,4 +45,5 @@ May be supported in the future. Do not delete existing reference solutions, thou
 Will never be supported. Delete any existing problem directory in the same PR that adds its ID.
 
 - `joke`: April Fools, `번외`, or novelty problems.
-- `platformSpecific`: output depends on external judge state (e.g., user handle or solved count). Self-contained no-input problems use `outputOnly: true` and do not belong here.
+- `platformSpecific`: output depends on external judge state (e.g., user handle, solved count, or current judge clock/date). Self-contained no-input problems use `outputOnly: true` and do not belong here.
+- `esotericLanguage`: judge only accepts esoteric or legacy languages not supported by testcase.ac (e.g., Golfscript, Aheui, Brainf**k, Befunge, Assembly, Fortran, Ada).

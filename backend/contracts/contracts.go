@@ -150,6 +150,7 @@ const (
 	UnsupportedReasonScoring                UnsupportedReason = "scoring"
 	UnsupportedReasonTextOnly               UnsupportedReason = "textOnly"
 	UnsupportedReasonPlatformSpecific       UnsupportedReason = "platformSpecific"
+	UnsupportedReasonEsotericLanguage       UnsupportedReason = "esotericLanguage"
 )
 
 type CaseProvider struct {

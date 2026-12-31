@@ -28,6 +28,7 @@ const (
 	UnsupportedReasonScoring                = contracts.UnsupportedReasonScoring
 	UnsupportedReasonTextOnly               = contracts.UnsupportedReasonTextOnly
 	UnsupportedReasonPlatformSpecific       = contracts.UnsupportedReasonPlatformSpecific
+	UnsupportedReasonEsotericLanguage       = contracts.UnsupportedReasonEsotericLanguage
 )
 
 var unsupportedReasonOrder = []UnsupportedReason{
@@ -38,6 +39,7 @@ var unsupportedReasonOrder = []UnsupportedReason{
 	UnsupportedReasonScoring,
 	UnsupportedReasonTextOnly,
 	UnsupportedReasonPlatformSpecific,
+	UnsupportedReasonEsotericLanguage,
 }
 
 // UnsupportedProblems holds the unsupported problem registry for one problem type.

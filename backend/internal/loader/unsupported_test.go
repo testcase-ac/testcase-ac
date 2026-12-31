@@ -25,6 +25,8 @@ textOnly:
   - 27719
 platformSpecific:
   - 7287
+esotericLanguage:
+  - 1809
 `,
 	})
 
@@ -50,6 +52,9 @@ platformSpecific:
 	}
 	if got, want := registry.Reasons("7287"), []UnsupportedReason{UnsupportedReasonPlatformSpecific}; !slices.Equal(got, want) {
 		t.Fatalf("Reasons(7287) = %v, want %v", got, want)
+	}
+	if got, want := registry.Reasons("1809"), []UnsupportedReason{UnsupportedReasonEsotericLanguage}; !slices.Equal(got, want) {
+		t.Fatalf("Reasons(1809) = %v, want %v", got, want)
 	}
 	if registry.IsUnsupported("1000") {
 		t.Fatal("IsUnsupported(1000) = true, want false")

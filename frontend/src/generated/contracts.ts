@@ -109,6 +109,7 @@ export const UNSUPPORTED_REASON_VALUES = [
   "scoring",
   "textOnly",
   "platformSpecific",
+  "esotericLanguage",
 ] as const;
 
 export type UnsupportedReason = (typeof UNSUPPORTED_REASON_VALUES)[number];
