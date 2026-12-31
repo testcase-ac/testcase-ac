@@ -67,7 +67,7 @@ int main(int argc, char* argv[]) {
     long long lowHuge = lowMed;
     long long highHuge = max(lowHuge, totalSum * 2);
 
-    vector<int> smodes = {0,1,2};
+    vector<int> smodes = {0, 1, 2, 3};
     int mode = rnd.any(smodes);
 
     long long S;
@@ -75,8 +75,12 @@ int main(int argc, char* argv[]) {
         S = rnd.next(lowSmall, highSmall);
     } else if (mode == 1) {
         S = rnd.next(lowMed, highMed);
-    } else {
+    } else if (mode == 2) {
         S = rnd.next(lowHuge, highHuge);
+    } else {
+        // Targets full-array answer (answer == N), catching bugs that treat N as impossible (0).
+        long long lowFull = totalSum - min(a[0], a[N - 1]) + 1;
+        S = (rnd.next(2) == 0) ? totalSum : rnd.next(lowFull, totalSum);
     }
 
     // Output
