@@ -1,70 +1,98 @@
 #include "testlib.h"
-#include <vector>
 #include <algorithm>
 #include <numeric>
-#include <tuple>
+#include <utility>
+#include <vector>
+
 using namespace std;
 
 int main(int argc, char* argv[]) {
     registerGen(argc, argv, 1);
 
-    // Number of cities
-    int N = rnd.next(2, 10);
+    // Unified compact s-t DAG generator (no forced Hamiltonian path):
+    // - 50% random weights
+    // - 50% potential-tied weights (guaranteed tied critical paths, zero dead ties,
+    //   plus optional non-critical decoy edges preserving all vertex potentials)
+    bool tied = (rnd.next(2) == 0);
+    int N = tied ? rnd.next(4, 10) : rnd.next(2, 10);
 
-    // Generate a random topological order
     vector<int> ord(N);
     iota(ord.begin(), ord.end(), 1);
     shuffle(ord.begin(), ord.end());
 
-    int s = ord.front();
-    int t = ord.back();
+    vector<vector<bool>> hasEdge(N, vector<bool>(N, false));
+    vector<int> indeg(N, 0), outdeg(N, 0);
+    vector<pair<int, int>> pairs;
+    auto addEdge = [&](int u, int v) {
+        if (hasEdge[u][v]) return;
+        hasEdge[u][v] = true;
+        outdeg[u]++;
+        indeg[v]++;
+        pairs.push_back({u, v});
+    };
 
-    // Build a Hamiltonian path to ensure connectivity from s to t
-    vector<pair<int,int>> edges;
-    for (int i = 0; i + 1 < N; ++i) {
-        edges.emplace_back(ord[i], ord[i+1]);
+    // Ensure every node is reachable from s = ord[0] and can reach t = ord[N-1].
+    for (int v = 1; v < N; v++) addEdge(rnd.next(0, v - 1), v);
+    for (int u = 0; u < N - 1; u++) {
+        if (outdeg[u] == 0) addEdge(u, rnd.next(u + 1, N - 1));
     }
 
-    // Collect candidate extra edges (forward edges in topo order)
-    vector<pair<int,int>> cand;
-    for (int i = 0; i < N; ++i) {
-        for (int j = i + 1; j < N; ++j) {
-            if (j == i + 1) continue;
-            cand.emplace_back(ord[i], ord[j]);
+    vector<pair<int, int>> rem;
+    for (int u = 0; u < N; u++) {
+        for (int v = u + 1; v < N; v++) {
+            if (!hasEdge[u][v]) rem.push_back({u, v});
         }
     }
-    shuffle(cand.begin(), cand.end());
+    shuffle(rem.begin(), rem.end());
+    int maxExtra = min((int)rem.size(), max(0, 18 - (int)pairs.size()));
+    int minExtra = (tied && maxExtra >= 1) ? 1 : 0;
+    int extra = (maxExtra > 0) ? rnd.next(minExtra, maxExtra) : 0;
+    for (int i = 0; i < extra; i++) addEdge(rem[i].first, rem[i].second);
 
-    // Hyper-parameter: how many extra edges to add, up to 10
-    int extraCap = min((int)cand.size(), 10);
-    int extra = rnd.next(0, extraCap);
-    for (int i = 0; i < extra; ++i) {
-        edges.push_back(cand[i]);
+    int M = (int)pairs.size();
+    vector<int> weights(M);
+
+    if (!tied) {
+        int Wmax = rnd.next(1, 20);
+        for (int i = 0; i < M; i++) weights[i] = rnd.next(1, Wmax);
+    } else {
+        int stepW = rnd.next(1, 10);
+        vector<vector<int>> inAdj(N);
+        for (auto [u, v] : pairs) inAdj[v].push_back(u);
+        vector<int> pot(N, 0);
+        for (int v = 1; v < N; v++) {
+            int mx = 0;
+            for (int u : inAdj[v]) mx = max(mx, pot[u]);
+            pot[v] = mx + rnd.next(1, stepW);
+        }
+        vector<int> critOut = outdeg, critIn = indeg;
+        for (int i = 0; i < M; i++) {
+            weights[i] = pot[pairs[i].second] - pot[pairs[i].first];
+        }
+        // Optionally lower a subset of redundant edges into non-critical decoys
+        // while keeping every vertex on at least one critical s -> t path.
+        vector<int> idx(M);
+        iota(idx.begin(), idx.end(), 0);
+        shuffle(idx.begin(), idx.end());
+        for (int i : idx) {
+            auto [u, v] = pairs[i];
+            if (critOut[u] > 1 && critIn[v] > 1 && weights[i] > 1 && rnd.next(100) < 35) {
+                weights[i] = rnd.next(1, weights[i] - 1);
+                critOut[u]--;
+                critIn[v]--;
+            }
+        }
     }
 
-    // Hyper-parameter: maximum edge weight
-    int Wmax = rnd.next(1, 20);
-    vector<tuple<int,int,int>> eds;
-    for (auto &e : edges) {
-        int w = rnd.next(1, Wmax);
-        eds.emplace_back(e.first, e.second, w);
-    }
+    vector<int> outOrd(M);
+    iota(outOrd.begin(), outOrd.end(), 0);
+    shuffle(outOrd.begin(), outOrd.end());
 
-    // Shuffle output order of edges
-    shuffle(eds.begin(), eds.end());
-
-    // Output format
-    // First line: number of cities
-    // Second line: number of roads
     println(N);
-    println((int)eds.size());
-    for (auto &tp : eds) {
-        int u, v, w;
-        tie(u, v, w) = tp;
-        println(u, v, w);
+    println(M);
+    for (int i : outOrd) {
+        println(ord[pairs[i].first], ord[pairs[i].second], weights[i]);
     }
-    // Last line: start and end cities
-    println(s, t);
-
+    println(ord[0], ord[N - 1]);
     return 0;
 }

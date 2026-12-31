@@ -34,6 +34,7 @@ int32_t main() {
     while(true) {
         node cur = pq.top();
         pq.pop();
+        if(cur.w > dist[cur.u]) continue;
         if(cur.u == end) {
             return !(cout << cur.w);
         }
