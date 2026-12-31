@@ -16,7 +16,9 @@ int main(int argc, char* argv[]) {
     inf.readEoln();
 
     // Read relations
+    // CHECK: BOJ AC probe 105594186 confirmed official data has no duplicate (X, Y) pairs.
     vector<vector<pair<int,int64>>> adj(N+1);
+    vector<vector<bool>> seenEdge(N+1, vector<bool>(N+1, false));
     vector<int> indegree(N+1);
     for (int i = 0; i < M; i++) {
         int X = inf.readInt(1, N, "X_i");
@@ -25,6 +27,8 @@ int main(int argc, char* argv[]) {
         inf.readSpace();
         int64 K = inf.readLong(1LL, LIMIT, "K_i");
         inf.readEoln();
+        ensuref(!seenEdge[X][Y], "Duplicate dependency relation (%d, %d)", X, Y);
+        seenEdge[X][Y] = true;
         adj[X].push_back({Y, K});
         indegree[Y]++;
     }
