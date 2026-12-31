@@ -127,8 +127,9 @@ func skipLongPrefix(a, b string) int {
 }
 
 // commonPrefixLen returns the length of the longest identical byte prefix of a
-// and b. Short runs (< 32 bytes) use 8-byte SWAR; longer runs call
-// skipLongPrefix to jump ahead with memequal before SWAR finishes the tail.
+// and b. Short runs (< 64 bytes) use 8-byte SWAR; longer runs call
+// skipLongPrefix after 32 matching bytes to jump ahead with memequal before
+// SWAR finishes the tail.
 func commonPrefixLen(a, b string) int {
 	n := min(len(a), len(b))
 	a, b = a[:n], b[:n]
@@ -138,7 +139,7 @@ func commonPrefixLen(a, b string) int {
 			return k + bits.TrailingZeros64(diff)>>3
 		}
 		k += 8
-		if k == 32 && k < len(a) {
+		if k == 32 && len(a)-k >= 32 {
 			k += skipLongPrefix(a[k:], b[k:])
 		}
 	}
@@ -149,9 +150,11 @@ func commonPrefixLen(a, b string) int {
 }
 
 // CompareOutput applies BOJ-style no-checker judging.
-// After trimming trailing whitespace at EOF, compare left-to-right:
+// After trimming trailing whitespace at EOF, compare left-to-right without
+// backtracking:
 //   - identical bytes match
-//   - "newline" and "space + newline" are treated equally
+//   - "newline" and "space + newline" are treated equally (takes precedence over
+//     matching "space" with "newline")
 //   - "space" and "newline" are treated equally
 //   - "space" and "space + newline" are NOT treated equally
 func CompareOutput(a, b string) bool {

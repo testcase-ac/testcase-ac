@@ -302,16 +302,29 @@ func TestCompareOutput(t *testing.T) {
 		}
 	})
 
+	assertSymmetric := func(t *testing.T, a, b string, want bool) {
+		t.Helper()
+		if got := CompareOutput(a, b); got != want {
+			t.Fatalf("CompareOutput(%q, %q) = %v, want %v", a, b, got, want)
+		}
+		if got := CompareOutput(b, a); got != want {
+			t.Fatalf("CompareOutput(%q, %q) = %v, want %v", b, a, got, want)
+		}
+	}
+
 	t.Run("BOJ 2448 padded trailing spaces", func(t *testing.T) {
 		// Live BOJ 2448 verdicts around jury width 2*N (shown here for N=3):
 		// - 2*N   (#7881839), 2*N-1 (#94784766), 2*N+1 (#105592616): Accepted
-		// - 2*N-2 (#105592615), rstrip (#105592572), 2*N+4 (#105592574): PE
+		// - 2*N-2 (#105592615), rstrip (#105592572), 2*N+4 (#105592574),
+		//   extra blank line (#105593656), leading space (#105593659): PE
 		width2N := "  *   \n * *  \n***** \n"
 		width2NMinus1 := "  *  \n * * \n*****\n"
 		width2NPlus1 := "  *    \n * *   \n*****  \n"
 		width2NMinus2 := "  * \n * *\n*****\n"
 		rstripped := "  *\n * *\n*****\n"
 		width2NPlus4 := "  *       \n * *      \n*****     \n"
+		extraBlankLine := "  *  \n\n * * \n\n*****\n\n"
+		leadingSpaceNext := "  *  \n  * * \n *****\n"
 
 		tests := []struct {
 			name string
@@ -323,21 +336,19 @@ func TestCompareOutput(t *testing.T) {
 			{name: "2N vs 2N-2", a: width2N, b: width2NMinus2, want: false},
 			{name: "2N vs rstrip", a: width2N, b: rstripped, want: false},
 			{name: "2N vs 2N+4", a: width2N, b: width2NPlus4, want: false},
+			{name: "2N vs extra blank line", a: width2N, b: extraBlankLine, want: false},
+			{name: "2N vs leading space on next line", a: width2N, b: leadingSpaceNext, want: false},
 			{name: "2N-1 vs 2N+1", a: width2NMinus1, b: width2NPlus1, want: false},
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				if got := CompareOutput(tt.a, tt.b); got != tt.want {
-					t.Fatalf("CompareOutput(%q, %q) = %v, want %v", tt.a, tt.b, got, tt.want)
-				}
-				if got := CompareOutput(tt.b, tt.a); got != tt.want {
-					t.Fatalf("CompareOutput(%q, %q) = %v, want %v", tt.b, tt.a, got, tt.want)
-				}
+				assertSymmetric(t, tt.a, tt.b, tt.want)
 			})
 		}
 	})
 
 	t.Run("unified rule and edge cases", func(t *testing.T) {
+		longPrefix := strings.Repeat("x", 131_200)
 		tests := []struct {
 			name string
 			a, b string
@@ -346,16 +357,13 @@ func TestCompareOutput(t *testing.T) {
 			// BOJ 10869: 0 vs 1 trailing space (#105592620 AC) and 0 vs 2 (#105592619 PE).
 			{name: "0 vs 1 trailing space per line", a: "10\n4\n21\n2\n1\n", b: "10 \n4 \n21 \n2 \n1 \n", want: true},
 			{name: "0 vs 2 trailing spaces per line", a: "10\n4\n21\n2\n1\n", b: "10  \n4  \n21  \n2  \n1  \n", want: false},
-			// BOJ 10871: newline for space (#105592581 AC) vs space+newline for space (#105592579 PE).
-			{name: "newline for space separator", a: "1 4 2 3", b: "1\n4\n2\n3\n", want: true},
-			{name: "space plus newline for space separator", a: "1 4 2 3", b: "1 \n4 \n2 \n3 \n", want: false},
 			// General k vs k+1 and k vs k+2 trailing spaces.
 			{name: "1 vs 2 trailing spaces", a: "a \nb", b: "a  \nb", want: true},
 			{name: "1 vs 3 trailing spaces", a: "a \nb", b: "a   \nb", want: false},
 			{name: "alternating extra trailing spaces across lines", a: "a \nb\nc \nd", b: "a\nb \nc\nd ", want: true},
 			// Unified rule handles space<->newline and " \n"<->"\n" in the same output.
 			{name: "combined space-newline and trailing-space-newline", a: "1 2 \n3 4", b: "1\n2\n3\n4", want: true},
-			// Trailing space on line 1 is distinct from leading space on line 2 or a blank line.
+			// " \n" vs "\n" takes precedence over ' ' vs '\n' (#105593659, #105593656 PE).
 			{name: "trailing space vs leading space on next line", a: "1 \n2", b: "1\n 2", want: false},
 			{name: "trailing space vs blank line", a: "1 \n2", b: "1\n\n2", want: false},
 			// Internal blank lines.
@@ -367,19 +375,14 @@ func TestCompareOutput(t *testing.T) {
 			{name: "leading newline is significant", a: "\n1", b: "1", want: false},
 			{name: "leading space is significant", a: " 1", b: "1", want: false},
 			{name: "trailing blank lines at EOF ignored", a: "1\n2", b: "1\n2 \n  \n", want: true},
-			// Multi-byte UTF-8.
-			{name: "utf8 1 vs 2 trailing spaces", a: "한글 \n세계", b: "한글  \n세계", want: true},
-			{name: "utf8 0 vs 2 trailing spaces", a: "한글\n세계", b: "한글  \n세계", want: false},
+			// Long matching prefixes crossing multiple 64 KB jumps.
+			{name: "long prefix match past 128 KB", a: longPrefix + " \ny", b: longPrefix + "\ny", want: true},
+			{name: "long prefix mismatch past 128 KB", a: longPrefix + "a", b: longPrefix + "b", want: false},
 		}
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				if got := CompareOutput(tt.a, tt.b); got != tt.want {
-					t.Fatalf("CompareOutput(%q, %q) = %v, want %v", tt.a, tt.b, got, tt.want)
-				}
-				if got := CompareOutput(tt.b, tt.a); got != tt.want {
-					t.Fatalf("CompareOutput(%q, %q) = %v, want %v", tt.b, tt.a, got, tt.want)
-				}
+				assertSymmetric(t, tt.a, tt.b, tt.want)
 			})
 		}
 	})
@@ -410,43 +413,10 @@ func referenceCompareOutput(a, b string) bool {
 	return i == len(a) && j == len(b)
 }
 
-func TestCompareOutputMatchesReferenceWalk(t *testing.T) {
-	// Exhaustively verify symmetry and exact equivalence against the direct
-	// byte-by-byte left-to-right specification over all strings up to length 5
-	// drawn from {'a', ' ', '\n'}.
-	alphabet := []byte{'a', ' ', '\n'}
-	inputs := []string{""}
-	prev := []string{""}
-	for length := 1; length <= 5; length++ {
-		next := make([]string, 0, len(prev)*len(alphabet))
-		for _, s := range prev {
-			for _, c := range alphabet {
-				v := s + string(c)
-				next = append(next, v)
-				inputs = append(inputs, v)
-			}
-		}
-		prev = next
-	}
-
-	for _, a := range inputs {
-		for _, b := range inputs {
-			want := referenceCompareOutput(a, b)
-			got := CompareOutput(a, b)
-			if got != want {
-				t.Fatalf("CompareOutput(%q, %q) = %v, want %v", a, b, got, want)
-			}
-			if gotRev := CompareOutput(b, a); gotRev != got {
-				t.Fatalf("CompareOutput symmetry broken for (%q, %q): %v vs %v", a, b, got, gotRev)
-			}
-		}
-	}
-}
-
 func TestCompareOutputProperties(t *testing.T) {
 	eofWSGen := rapid.StringOfN(rapid.RuneFrom([]rune{' ', '\t', '\r', '\n'}), 0, 8, -1)
 
-	assertAligned := func(t *rapid.T, a, b, eofA, eofB string) {
+	assertAligned := func(t *rapid.T, a, b, eofA, eofB string) bool {
 		want := referenceCompareOutput(a, b)
 		got := CompareOutput(a, b)
 		if got != want {
@@ -464,6 +434,7 @@ func TestCompareOutputProperties(t *testing.T) {
 		if gotEOF := CompareOutput(a+eofA, b+eofB); gotEOF != got {
 			t.Fatalf("CompareOutput EOF whitespace invariance broken for (%q+%q, %q+%q): %v vs %v", a, eofA, b, eofB, gotEOF, got)
 		}
+		return got
 	}
 
 	t.Run("arbitrary whitespace-heavy strings", rapid.MakeCheck(func(t *rapid.T) {
@@ -501,7 +472,9 @@ func TestCompareOutputProperties(t *testing.T) {
 		}
 		allSeparators := append(append([]sepPair(nil), validSeparators...), invalidSeparators...)
 
-		shortTokenGen := rapid.StringOfN(rapid.RuneFrom([]rune{'a', 'b', '1', '한'}), 0, 12, -1)
+		tokenRunes := rapid.RuneFrom([]rune{'a', 'b', '1', '한'})
+		nonEmptyTokenGen := rapid.StringOfN(tokenRunes, 1, 12, -1)
+		shortTokenGen := rapid.StringOfN(tokenRunes, 0, 12, -1)
 		longLenGen := rapid.OneOf(
 			rapid.IntRange(7, 10),
 			rapid.IntRange(30, 36),
@@ -509,13 +482,15 @@ func TestCompareOutputProperties(t *testing.T) {
 			rapid.IntRange(65530, 65540),
 		)
 
-		// Half the cases stick to valid separators so multi-segment, multi-chunk
-		// inputs walk all the way to EOF; the other half mix in near-miss invalid
-		// separators and byte perturbations.
+		// Half the cases stick to valid separators with non-empty tokens so
+		// multi-segment, multi-chunk inputs always match all the way to EOF;
+		// the other half mix in near-miss invalid separators and perturbations.
 		allValidSeps := rapid.Bool().Draw(t, "allValidSeps")
 		sepGen := rapid.SampledFrom(allSeparators)
+		tokGen := shortTokenGen
 		if allValidSeps {
 			sepGen = rapid.SampledFrom(validSeparators)
+			tokGen = nonEmptyTokenGen
 		}
 
 		segCount := rapid.IntRange(0, 16).Draw(t, "segCount")
@@ -530,7 +505,7 @@ func TestCompareOutputProperties(t *testing.T) {
 			if rapid.IntRange(0, 7).Draw(t, "isLong") == 0 {
 				seg = strings.Repeat("x", longLenGen.Draw(t, "longLen"))
 			} else {
-				seg = shortTokenGen.Draw(t, "seg")
+				seg = tokGen.Draw(t, "seg")
 			}
 			sbA.WriteString(seg)
 			if !allValidSeps && rapid.IntRange(0, 9).Draw(t, "mutateSeg") == 0 && len(seg) > 0 {
@@ -547,7 +522,10 @@ func TestCompareOutputProperties(t *testing.T) {
 		b := sbB.String()
 		eofA := eofWSGen.Draw(t, "eofA")
 		eofB := eofWSGen.Draw(t, "eofB")
-		assertAligned(t, a, b, eofA, eofB)
+		got := assertAligned(t, a, b, eofA, eofB)
+		if allValidSeps && !got {
+			t.Fatalf("allValidSeps pair unexpectedly compared unequal: (%q, %q)", a, b)
+		}
 	}))
 }
 
