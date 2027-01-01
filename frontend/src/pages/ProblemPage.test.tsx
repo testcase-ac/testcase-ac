@@ -1,11 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../api";
 import { I18nProvider } from "../lib/i18n";
 import { PersistentSettingsProvider } from "../lib/persistentSettings";
 import { ProblemNotFoundState, shouldRetryProblemQuery } from "./ProblemPage";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 function renderNotFound(props: Parameters<typeof ProblemNotFoundState>[0]): string {
   return renderToStaticMarkup(
@@ -33,7 +37,9 @@ describe("shouldRetryProblemQuery", () => {
 });
 
 describe("ProblemNotFoundState", () => {
-  it("renders the not-added-yet card with BOJ link for valid numeric BOJ ids", () => {
+  it("renders BOJ link, issue action, contribution guide, and custom invocation for missing BOJ problems", () => {
+    vi.stubEnv("VITE_GITHUB_REPO_URL", "https://github.com/testcase-ac/testcase-ac");
+
     const html = renderNotFound({
       problemType: "boj",
       externalId: "3333",
@@ -42,29 +48,43 @@ describe("ProblemNotFoundState", () => {
 
     expect(html).toContain("BOJ 3333 is not in the testcase.ac catalog yet.");
     expect(html).toContain('href="https://www.acmicpc.net/problem/3333"');
+    expect(html).toContain("template=contribute-boj-solution.yml");
+    expect(html).toContain('href="https://help.testcase.ac/en/docs/contribute/"');
+    expect(html).toContain('href="/custom-invocation"');
     expect(html).toContain('href="/"');
   });
 
-  it("omits the BOJ link for non-canonical BOJ ids and other problem types", () => {
-    for (const [problemType, externalId] of [
-      ["boj", "boj"],
-      ["boj", "0"],
-      ["boj", "0001"],
-      ["koi", "2026/1/high/4"],
-    ]) {
+  it("omits the BOJ issue action for out-of-range or malformed BOJ ids and other problem types", () => {
+    vi.stubEnv("VITE_GITHUB_REPO_URL", "https://github.com/testcase-ac/testcase-ac");
+
+    for (const [problemType, externalId, expectBojLink] of [
+      ["boj", "asdfasdf", false],
+      ["boj", "0", false],
+      ["boj", "0001", false],
+      ["boj", "40000", true],
+      ["koi", "2026/1/high/4", false],
+    ] as const) {
       const html = renderNotFound({
         problemType,
         externalId,
         error: new ApiError(404, "Problem not found", "problem_not_found"),
       });
-      expect(html).not.toContain("acmicpc.net/problem/");
+      if (expectBojLink) {
+        expect(html).toContain(`https://www.acmicpc.net/problem/${externalId}`);
+      } else {
+        expect(html).not.toContain("acmicpc.net/problem/");
+      }
+      expect(html).not.toContain("contribute-boj-solution");
+      expect(html).toContain('href="https://help.testcase.ac/en/docs/contribute/"');
       if (problemType === "koi") {
-        expect(html).toContain("KOI 2026/1/high/4");
+        expect(html).toContain(`KOI ${externalId}`);
       }
     }
   });
 
-  it("renders unsupported status and localized reason badges", () => {
+  it("renders unsupported status and localized reason badges without contribute or custom actions", () => {
+    vi.stubEnv("VITE_GITHUB_REPO_URL", "https://github.com/testcase-ac/testcase-ac");
+
     const html = renderNotFound({
       problemType: "boj",
       externalId: "23043",
@@ -81,5 +101,8 @@ describe("ProblemNotFoundState", () => {
     expect(html).toContain("Interactive");
     expect(html).toContain("Joke / novelty");
     expect(html).toContain('href="https://www.acmicpc.net/problem/23043"');
+    expect(html).not.toContain("contribute-boj-solution");
+    expect(html).not.toContain("help.testcase.ac");
+    expect(html).not.toContain("/custom-invocation");
   });
 });

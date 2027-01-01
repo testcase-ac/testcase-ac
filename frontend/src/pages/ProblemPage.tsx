@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, ExternalLink } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 
@@ -21,8 +21,8 @@ import CodeEditor from "../components/CodeEditor";
 import InputNumber from "../components/InputNumber";
 import LanguageField from "../components/LanguageField";
 import StressResultView from "../components/StressResult";
-import { problemDirUrl, sourceFileUrl } from "../github";
-import { useI18n, type TranslationKey } from "../lib/i18n";
+import { contributeIssueUrl, problemDirUrl, sourceFileUrl } from "../github";
+import { useI18n, type Locale, type TranslationKey } from "../lib/i18n";
 import { problemTypeLabel } from "../lib/typeMetadata";
 import {
   isCppLanguageValue,
@@ -178,6 +178,12 @@ function fallbackExternalLink(problemType: string, externalId: string): string |
   return null;
 }
 
+function contributeGuideUrl(locale: Locale): string {
+  return locale === "ko"
+    ? "https://help.testcase.ac/docs/contribute/"
+    : "https://help.testcase.ac/en/docs/contribute/";
+}
+
 export function ProblemNotFoundState({
   problemType,
   externalId,
@@ -189,15 +195,16 @@ export function ProblemNotFoundState({
   typeMetadata?: TypeMetadata;
   error: ApiError;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const typeLabel = problemTypeLabel(problemType, typeMetadata);
   const problemLabel = `${typeLabel} ${externalId}`.trim();
   const reasons = error.unsupportedReasons ?? [];
   const isUnsupported = error.code === "problem_unsupported";
   const externalLink = fallbackExternalLink(problemType, externalId);
+  const issueUrl = contributeIssueUrl(problemType, externalId, locale);
 
   return (
-    <section className="space-y-6">
+    <section className="mx-auto max-w-2xl space-y-6 py-4 sm:py-8">
       <header className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary">{typeLabel}</Badge>
@@ -209,7 +216,7 @@ export function ProblemNotFoundState({
               href={externalLink}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 hover:text-foreground"
+              className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground"
             >
               {t("problem.externalLink")}
               <ExternalLink className="h-3.5 w-3.5" aria-hidden />
@@ -218,7 +225,7 @@ export function ProblemNotFoundState({
         )}
       </header>
 
-      <div className="space-y-4">
+      <div className="space-y-5">
         <p className="text-muted-foreground">
           {t(
             isUnsupported
@@ -239,10 +246,86 @@ export function ProblemNotFoundState({
             ))}
           </div>
         )}
+        {!isUnsupported && (
+          <div className="space-y-3">
+            <div className="overflow-hidden rounded-lg border bg-card">
+              <div className="border-b bg-muted/40 px-4 py-2.5 text-sm font-semibold text-foreground">
+                {t("problem.notFound.contribute.heading")}
+              </div>
+              <div className="divide-y">
+                {issueUrl && (
+                  <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <div className="text-sm font-semibold text-foreground">
+                        {t("problem.notFound.issue.title")}
+                      </div>
+                      <p className="mt-0.5 text-sm text-muted-foreground">
+                        {t("problem.notFound.issue.description")}
+                      </p>
+                    </div>
+                    <Button asChild size="sm" className="w-fit shrink-0 sm:w-56">
+                      <a
+                        href={issueUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="hover:no-underline"
+                      >
+                        {t("problem.notFound.issue.link")}
+                        <ExternalLink aria-hidden />
+                      </a>
+                    </Button>
+                  </div>
+                )}
+                <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <div className="text-sm font-semibold text-foreground">
+                      {t("problem.notFound.guide.title")}
+                    </div>
+                    <p className="mt-0.5 text-sm text-muted-foreground">
+                      {t("problem.notFound.guide.description")}
+                    </p>
+                  </div>
+                  <Button asChild variant="outline" size="sm" className="w-fit shrink-0 sm:w-56">
+                    <a
+                      href={contributeGuideUrl(locale)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-foreground hover:no-underline"
+                    >
+                      {t("problem.notFound.guide.link")}
+                      <ExternalLink aria-hidden />
+                    </a>
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3 rounded-lg border border-dashed bg-muted/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <div className="text-sm font-medium text-foreground">
+                  {t("problem.notFound.custom.title")}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {t("problem.notFound.custom.description")}
+                </p>
+              </div>
+              <Button asChild variant="secondary" size="sm" className="w-fit shrink-0 sm:w-56">
+                <Link to="/custom-invocation" className="hover:no-underline">
+                  {t("home.custom.link")}
+                  <ArrowRight aria-hidden />
+                </Link>
+              </Button>
+            </div>
+          </div>
+        )}
         <div>
-          <Button asChild variant="outline">
-            <Link to="/">{t("problem.back.button")}</Link>
-          </Button>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground hover:no-underline"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+            {t("problem.back.button")}
+          </Link>
         </div>
       </div>
     </section>

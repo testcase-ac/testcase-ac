@@ -60,6 +60,18 @@ const translations = {
     "pagination.next": "Next",
     "problem.loadFailed": "Failed to load problem: {message}",
     "problem.notFound.description": "{problem} is not in the testcase.ac catalog yet.",
+    "problem.notFound.contribute.heading": "Contribute this problem",
+    "problem.notFound.issue.title": "Submit solution only",
+    "problem.notFound.issue.description":
+      "Post your code & submission ID in an Issue; a maintainer will add the problem.",
+    "problem.notFound.issue.link": "Submit via GitHub Issue",
+    "problem.notFound.guide.title": "Contribute via Pull Request",
+    "problem.notFound.guide.description":
+      "Add the solution, generator, and validator yourself via pull request.",
+    "problem.notFound.guide.link": "Contribution Guide",
+    "problem.notFound.custom.title": "Test it yourself",
+    "problem.notFound.custom.description":
+      "Run with your own reference solution and generator.",
     "problem.unsupported.description": "{problem} is not currently supported on testcase.ac.",
     "problem.unsupported.reasonLabel": "Reason:",
     "problem.unsupported.reason.interactive": "Interactive",
@@ -276,6 +288,18 @@ const translations = {
     "pagination.next": "다음",
     "problem.loadFailed": "문제를 불러오지 못했습니다: {message}",
     "problem.notFound.description": "{problem} 문제는 아직 testcase.ac에 등록되어 있지 않습니다.",
+    "problem.notFound.contribute.heading": "이 문제 기여하기",
+    "problem.notFound.issue.title": "정답 코드만 제출",
+    "problem.notFound.issue.description":
+      "코드와 제출 번호만 Issue로 올리면 관리자가 직접 추가합니다.",
+    "problem.notFound.issue.link": "GitHub Issue로 제출",
+    "problem.notFound.guide.title": "PR로 직접 기여",
+    "problem.notFound.guide.description":
+      "정답 코드·제너레이터·밸리데이터까지 직접 PR로 추가합니다.",
+    "problem.notFound.guide.link": "기여 가이드",
+    "problem.notFound.custom.title": "직접 테스트하기",
+    "problem.notFound.custom.description":
+      "정답 코드와 제너레이터를 직접 넣어 반례를 찾을 수 있습니다.",
     "problem.unsupported.description": "{problem} 문제는 현재 testcase.ac에서 지원하지 않습니다.",
     "problem.unsupported.reasonLabel": "사유:",
     "problem.unsupported.reason.interactive": "인터랙티브",
