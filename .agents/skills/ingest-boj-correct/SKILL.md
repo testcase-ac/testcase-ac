@@ -30,6 +30,7 @@ Run the bundled CLI directly (verifies full AC in a headed persistent browser, i
   - **Headed desktop**: Ask the user to sign in inside the opened Chromium window.
   - **Headless Linux**: The event includes `novncPort` and `novncUrl` — mirror `novncPort` in the user's browser (e.g. `preview_open` on `environment-port` with `novncUrl`'s path), ask the user to sign in, and close the preview tab afterward.
 - **Warnings**: If JSON output warns `metadata.yaml` is missing, create it separately (`testcase/FORMAT.md`) when problem metadata is available and amend/commit.
+- **Incomplete problems (`verificationStatus: "compile_ok_incomplete_problem"`)**: Do not automatically add a validator, generator, or checker unless the user explicitly asked for it. In your final response, note that the problem still lacks a validator and/or case provider to be runnable, and mention `create-validator`, `create-generator` (and `create-checker` for special judge) as an optional follow-up if they want to make it runnable.
 - **Verification failures**: C/C++ submissions must also pass `--sanitize` (except incomplete problems without a validator/case provider). If either check fails, written files are rolled back and the command exits non-zero. Check the reported `filename` first since the bug may be in an existing file; to keep the submission for debugging, re-run with `--skip-verify --no-commit` (preserving any reported `languageOverride`).
 
 ## Fallback (Agent Browser + Local Script)
