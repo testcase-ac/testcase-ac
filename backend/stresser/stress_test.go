@@ -807,6 +807,54 @@ func TestBuildStressResponseCleansReturnedStdout(t *testing.T) {
 	}
 }
 
+func TestBuildStressResponsePreservesWhitespaceOnlyMismatchWithoutChecker(t *testing.T) {
+	tests := []struct {
+		name        string
+		target      string
+		correct     string
+		wantTarget  string
+		wantCorrect string
+	}{
+		{
+			name:        "cleaned outputs identical",
+			target:      "  *\n ***\n*****\n",
+			correct:     "  *  \n *** \n*****\n\n",
+			wantTarget:  "  *\n ***\n*****",
+			wantCorrect: "  *  \n *** \n*****",
+		},
+		{
+			name:        "cleaned outputs CompareOutput-equivalent via space vs newline",
+			target:      "1 \n2\n",
+			correct:     "1 2\n",
+			wantTarget:  "1 \n2",
+			wantCorrect: "1 2",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			collected := newStressAccumulator(false)
+			collected.add(stressIteration{
+				Testcase:      "1\n",
+				GeneratedBy:   contracts.GeneratedBy{Stage: contracts.CaseProviderText, ID: "sample_1.in"},
+				CorrectOutput: tt.correct,
+				TargetRun: targetRun{
+					Verdict:      contracts.VerdictWrongAnswer,
+					TargetOutput: tt.target,
+				},
+			})
+
+			result := buildStressResponse(collected)
+			if got := result.WrongCases[0].TargetOutput.Text; got != tt.wantTarget {
+				t.Fatalf("TargetOutput.Text = %q, want %q", got, tt.wantTarget)
+			}
+			if got := result.WrongCases[0].CorrectOutput.Text; got != tt.wantCorrect {
+				t.Fatalf("CorrectOutput.Text = %q, want %q", got, tt.wantCorrect)
+			}
+		})
+	}
+}
+
 func TestRunStressLoopDoesNotRetainLargeOutputs(t *testing.T) {
 	const (
 		chunkBytes = 2 << 20 // 2 MiB per large string

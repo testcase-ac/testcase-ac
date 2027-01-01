@@ -7,6 +7,7 @@ package verify
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/testcase-ac/testcase-ac/backend/contracts"
 	"github.com/testcase-ac/testcase-ac/backend/internal/executor"
@@ -134,9 +135,8 @@ func (states rejectedSolutionStates) verifyInput(ctx context.Context, iv *inputV
 			states.setProved(rejected.Filename)
 			continue
 		}
-		output := util.CleanStdout(result.Stdout, "no")
 		if iv.checker != nil {
-			result := iv.runner.runChecker(ctx, *iv.checker, input.Content, output, jury, executor.HelperLimitsFor(*iv.checker))
+			result := iv.runChecker(ctx, input, result.Stdout, jury)
 			if !result.Success {
 				iv.report.addInputExecution(StageChecker, iv.problem.Checker.Filename, input, fmt.Sprintf("checker failed while judging rejected solution %s", rejected.Filename), result)
 				continue
@@ -145,7 +145,7 @@ func (states rejectedSolutionStates) verifyInput(ctx context.Context, iv *inputV
 				states.setProved(rejected.Filename)
 				continue
 			}
-		} else if !util.CompareOutput(output, jury) {
+		} else if !util.CompareOutput(result.Stdout, jury) {
 			states.setProved(rejected.Filename)
 			continue
 		}
@@ -200,18 +200,25 @@ func (iv *inputVerifier) runReference(ctx context.Context, code loader.CodeFile,
 	return result
 }
 
+func (iv *inputVerifier) runChecker(ctx context.Context, input testInput, participantOutput, juryOutput string) executor.ExecutionResult {
+	cleanParticipant := util.CleanStdout(participantOutput, "no")
+	cleanJury := util.CleanStdout(juryOutput, "no")
+	return iv.runner.runChecker(ctx, *iv.checker, input.Content, cleanParticipant, cleanJury, executor.HelperLimitsFor(*iv.checker))
+}
+
 func (iv *inputVerifier) verifyInputAgainstAnswerFile(ctx context.Context, input testInput) (string, bool) {
-	jury := util.CleanStdout(input.Answer.Content, "no")
+	jury := strings.ReplaceAll(input.Answer.Content, "\r\n", "\n")
 	usableForJudging := true
 	if iv.checker != nil {
-		result := iv.runner.runChecker(ctx, *iv.checker, input.Content, jury, jury, executor.HelperLimitsFor(*iv.checker))
+		result := iv.runChecker(ctx, input, jury, jury)
 		if !result.Success || result.Verdict != contracts.VerdictAccepted {
 			iv.report.addInputExecution(StageChecker, iv.problem.Checker.Filename, input, fmt.Sprintf("checker rejected answer file %s against itself", input.Answer.Filename), result)
 			usableForJudging = false
 		}
 	}
 
-	for _, correct := range iv.problem.CorrectCodes {
+	rejectedJury := jury
+	for i, correct := range iv.problem.CorrectCodes {
 		program := iv.compiled[correct.Filename]
 		if program == nil {
 			continue
@@ -222,19 +229,20 @@ func (iv *inputVerifier) verifyInputAgainstAnswerFile(ctx context.Context, input
 			usableForJudging = false
 			continue
 		}
-		output := util.CleanStdout(result.Stdout, "no")
 		if iv.checker != nil {
-			result := iv.runner.runChecker(ctx, *iv.checker, input.Content, output, jury, executor.HelperLimitsFor(*iv.checker))
+			result := iv.runChecker(ctx, input, result.Stdout, jury)
 			if !result.Success || result.Verdict != contracts.VerdictAccepted {
 				iv.report.addInputExecution(StageCorrectConsistency, correct.Filename, input, fmt.Sprintf("correct solution output was rejected by checker against answer file %s", input.Answer.Filename), result)
 				usableForJudging = false
 			}
-		} else if !util.CompareOutput(output, jury) {
-			iv.report.addFinding(SeverityError, StageCorrectConsistency, correct.Filename, input.Filename, input.Seed, fmt.Sprintf("correct solution output differs from answer file %s", input.Answer.Filename), output, jury)
+		} else if !util.CompareOutput(result.Stdout, jury) {
+			iv.report.addFinding(SeverityError, StageCorrectConsistency, correct.Filename, input.Filename, input.Seed, fmt.Sprintf("correct solution output differs from answer file %s", input.Answer.Filename), result.Stdout, jury)
 			usableForJudging = false
+		} else if i == 0 {
+			rejectedJury = result.Stdout
 		}
 	}
-	return jury, usableForJudging
+	return rejectedJury, usableForJudging
 }
 
 func (iv *inputVerifier) verifyInputAgainstPrimaryCorrect(ctx context.Context, input testInput) (string, bool) {
@@ -247,14 +255,14 @@ func (iv *inputVerifier) verifyInputAgainstPrimaryCorrect(ctx context.Context, i
 		if !primaryRun.Success {
 			iv.report.addInputExecution(StageCorrectConsistency, primaryCode.Filename, input, "correct solution failed on test input", primaryRun)
 		} else {
-			jury = util.CleanStdout(primaryRun.Stdout, "no")
+			jury = primaryRun.Stdout
 			primaryOK = true
 		}
 	}
 
 	usableForJudging := primaryOK
 	if primaryOK && iv.checker != nil {
-		result := iv.runner.runChecker(ctx, *iv.checker, input.Content, jury, jury, executor.HelperLimitsFor(*iv.checker))
+		result := iv.runChecker(ctx, input, jury, jury)
 		if !result.Success || result.Verdict != contracts.VerdictAccepted {
 			iv.report.addInputExecution(StageChecker, iv.problem.Checker.Filename, input, "checker rejected identical participant and jury output", result)
 			usableForJudging = false
@@ -275,14 +283,13 @@ func (iv *inputVerifier) verifyInputAgainstPrimaryCorrect(ctx context.Context, i
 		if !primaryOK {
 			continue
 		}
-		output := util.CleanStdout(result.Stdout, "no")
 		if iv.checker != nil {
-			result := iv.runner.runChecker(ctx, *iv.checker, input.Content, output, jury, executor.HelperLimitsFor(*iv.checker))
+			result := iv.runChecker(ctx, input, result.Stdout, jury)
 			if !result.Success || result.Verdict != contracts.VerdictAccepted {
 				iv.report.addInputExecution(StageCorrectConsistency, correct.Filename, input, "correct solution output was rejected by checker", result)
 			}
-		} else if !util.CompareOutput(output, jury) {
-			iv.report.addFinding(SeverityError, StageCorrectConsistency, correct.Filename, input.Filename, input.Seed, "correct solution output differs from primary correct solution", output, jury)
+		} else if !util.CompareOutput(result.Stdout, jury) {
+			iv.report.addFinding(SeverityError, StageCorrectConsistency, correct.Filename, input.Filename, input.Seed, "correct solution output differs from primary correct solution", result.Stdout, jury)
 		}
 	}
 	return jury, usableForJudging

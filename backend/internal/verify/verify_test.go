@@ -795,6 +795,113 @@ func TestAnswerFileMismatchFailsWithoutChecker(t *testing.T) {
 	}
 }
 
+func TestNoCheckerJudgingUsesRawOutputsForTrailingWhitespace(t *testing.T) {
+	t.Run("answer file rejects two extra trailing spaces and accepts one", func(t *testing.T) {
+		fake := newFakeExecutor()
+		fake.setSuccessfulRunResult("correct_bad.py", "1", nil, "  *  \n *** \n*****\n")
+		fake.setSuccessfulRunResult("correct_ok.py", "1", nil, "  * \n *** \n*****\n")
+		problem := fakeProblem(
+			[]string{"correct_bad.py", "correct_ok.py"},
+			&loader.CodeFile{Filename: "validator.cpp", Language: contracts.LanguageCpp23},
+			[]loader.TestcaseFile{{Filename: "sample_1.in", Content: "1\n"}},
+			false,
+		)
+		problem.AnswerFiles = []loader.AnswerFile{{
+			Filename:               "sample_1.out",
+			Content:                "  *\r\n ***\r\n*****\r\n",
+			TargetProviderFilename: "sample_1.in",
+		}}
+
+		report := fakeVerifier(fake).verifyProblem(context.Background(), problem)
+
+		if !hasFinding(report, SeverityError, StageCorrectConsistency, "correct_bad.py") {
+			t.Fatalf("expected trailing-space mismatch finding for correct_bad.py, got %+v", report.Findings)
+		}
+		if hasFinding(report, SeverityError, StageCorrectConsistency, "correct_ok.py") {
+			t.Fatalf("unexpected finding for single-trailing-space output: %+v", report.Findings)
+		}
+	})
+
+	t.Run("primary vs secondary correct and rejected use raw CompareOutput", func(t *testing.T) {
+		fake := newFakeExecutor()
+		fake.setSuccessfulRunResult("correct_a.py", "1", nil, "  *\n ***\n*****\n")
+		fake.setSuccessfulRunResult("correct_b.py", "1", nil, "  *  \n *** \n*****\n")
+		fake.setSuccessfulRunResult("rejected_spaces.py", "1", nil, "  *  \n *** \n*****\n")
+		problem := fakeProblem(
+			[]string{"correct_a.py", "correct_b.py"},
+			&loader.CodeFile{Filename: "validator.cpp", Language: contracts.LanguageCpp23},
+			[]loader.TestcaseFile{{Filename: "testcase_1.txt", Content: "1\n"}},
+			false,
+		)
+		problem.RejectedCodes = []loader.CodeFile{{Filename: "rejected_spaces.py", Content: "rejected_spaces.py", Language: contracts.LanguagePython3}}
+
+		report := fakeVerifier(fake).verifyProblem(context.Background(), problem)
+
+		if !hasFinding(report, SeverityError, StageCorrectConsistency, "correct_b.py") {
+			t.Fatalf("expected trailing-space mismatch finding for correct_b.py, got %+v", report.Findings)
+		}
+		if hasFinding(report, SeverityError, StageRejected, "rejected_spaces.py") {
+			t.Fatalf("expected rejected_spaces.py to be proved rejected by trailing-space mismatch, got %+v", report.Findings)
+		}
+		if got := countCalls(fake.calls, "run rejected_spaces.py input="); got != 1 {
+			t.Fatalf("rejected run count = %d, want 1; calls:\n%s", got, strings.Join(fake.calls, "\n"))
+		}
+	})
+
+	t.Run("answer-backed rejected proof uses primary reference stdout under non-transitive CompareOutput", func(t *testing.T) {
+		fake := newFakeExecutor()
+		fake.setSuccessfulRunResult("correct_a.py", "1", nil, "1\n2\n")
+		fake.setSuccessfulRunResult("rejected_spaces.py", "1", nil, "1 \n2\n")
+		problem := fakeProblem(
+			[]string{"correct_a.py"},
+			&loader.CodeFile{Filename: "validator.cpp", Language: contracts.LanguageCpp23},
+			[]loader.TestcaseFile{{Filename: "sample_1.in", Content: "1\n"}},
+			false,
+		)
+		problem.AnswerFiles = []loader.AnswerFile{{
+			Filename:               "sample_1.out",
+			Content:                "1 2\n",
+			TargetProviderFilename: "sample_1.in",
+		}}
+		problem.RejectedCodes = []loader.CodeFile{{Filename: "rejected_spaces.py", Content: "rejected_spaces.py", Language: contracts.LanguagePython3}}
+
+		report := fakeVerifier(fake).verifyProblem(context.Background(), problem)
+
+		if !hasFinding(report, SeverityError, StageRejected, "rejected_spaces.py") {
+			t.Fatalf("expected StageRejected finding because stresser accepts rejected_spaces.py against correct_a.py, got %+v", report.Findings)
+		}
+	})
+
+	t.Run("custom checker still receives CleanStdout-normalized outputs", func(t *testing.T) {
+		fake := newFakeExecutor()
+		fake.setSuccessfulRunResult("correct_a.py", "1", nil, "  *  \n *** \n\n")
+		fake.setSuccessfulRunResult("rejected_a.py", "1", nil, "  * \t\n ***  \n\n")
+		problem := fakeProblem(
+			[]string{"correct_a.py"},
+			&loader.CodeFile{Filename: "validator.cpp", Language: contracts.LanguageCpp23},
+			[]loader.TestcaseFile{{Filename: "sample_1.in", Content: "1\n"}},
+			true,
+		)
+		problem.AnswerFiles = []loader.AnswerFile{{
+			Filename:               "sample_1.out",
+			Content:                "  *  \n ***  \n\n",
+			TargetProviderFilename: "sample_1.in",
+		}}
+		problem.RejectedCodes = []loader.CodeFile{{Filename: "rejected_a.py", Content: "rejected_a.py", Language: contracts.LanguagePython3}}
+
+		_ = fakeVerifier(fake).verifyProblem(context.Background(), problem)
+
+		want := []checkerCall{
+			{input: "1\n", participant: "  *\n ***", jury: "  *\n ***"},
+			{input: "1\n", participant: "  *\n ***", jury: "  *\n ***"},
+			{input: "1\n", participant: "  *\n ***", jury: "  *\n ***"},
+		}
+		if !reflect.DeepEqual(fake.rawCheckerCalls, want) {
+			t.Fatalf("rawCheckerCalls = %#v, want %#v", fake.rawCheckerCalls, want)
+		}
+	})
+}
+
 func TestAnswerFileMismatchThroughCheckerFails(t *testing.T) {
 	// Given: a checker-backed testcase answer file that rejects the correct output.
 	fake := newFakeExecutor()
@@ -1081,6 +1188,7 @@ type fakeExecutor struct {
 	compileSanitized      map[string]bool
 	calls                 []string
 	checkerCalls          []string
+	rawCheckerCalls       []checkerCall
 	rawRunInputs          map[string][]string
 	runLimits             map[string][]executor.Limits
 }
@@ -1206,6 +1314,11 @@ func (f *fakeExecutor) RunChecker(_ context.Context, _ executor.CompiledProgram,
 	)
 	f.calls = append(f.calls, call)
 	f.checkerCalls = append(f.checkerCalls, call)
+	f.rawCheckerCalls = append(f.rawCheckerCalls, checkerCall{
+		input:       input,
+		participant: participant,
+		jury:        jury,
+	})
 
 	if result, ok := f.checkerResultsByInput[key]; ok {
 		return result

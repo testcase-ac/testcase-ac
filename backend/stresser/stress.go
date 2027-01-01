@@ -474,11 +474,17 @@ func (a *stressAccumulator) add(item stressIteration) {
 }
 
 func buildCounterexample(item stressIteration, useChecker bool) contracts.Counterexample {
+	targetOutput := util.CleanStdout(item.TargetRun.TargetOutput, "no")
+	correctOutput := util.CleanStdout(item.CorrectOutput, "no")
+	if !useChecker && util.CompareOutput(targetOutput, correctOutput) {
+		targetOutput = strings.TrimRight(item.TargetRun.TargetOutput, "\n\r\t ")
+		correctOutput = strings.TrimRight(item.CorrectOutput, "\n\r\t ")
+	}
 	counterexample := contracts.Counterexample{
 		Testcase:      detachedTextWithMetadata(item.Testcase, 1000, 40),
 		GeneratedBy:   item.GeneratedBy,
-		TargetOutput:  stdoutTextWithMetadata(item.TargetRun.TargetOutput),
-		CorrectOutput: stdoutTextWithMetadata(item.CorrectOutput),
+		TargetOutput:  detachedTextWithMetadata(targetOutput, 1000, 40),
+		CorrectOutput: detachedTextWithMetadata(correctOutput, 1000, 40),
 		Verdict:       new(item.TargetRun.Verdict),
 		Stderr:        textWithMetadataPtr(item.TargetRun.Stderr),
 	}
