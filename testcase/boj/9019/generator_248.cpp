@@ -18,9 +18,9 @@ int main(int argc, char* argv[]) {
     int T = rnd.next(1, 3);
     println(T);
     for (int i = 0; i < T; i++) {
-        int a = generate_int_biased(1, 10000, bias), b = generate_int_biased(1, 10000, bias);
+        int a = generate_int_biased(0, 9999, bias), b = generate_int_biased(0, 9999, bias);
         while(a == b) {
-            a = generate_int_biased(1, 10000, bias);
+            a = generate_int_biased(0, 9999, bias);
         }
         println(a, b);
     }

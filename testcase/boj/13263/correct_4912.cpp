@@ -3,12 +3,12 @@ using namespace std;
 typedef long long ll;
 struct line {
 	ll a, b;
-	double x;
+	long double x;
 	bool operator<(line l) {
 		return x < l.x;
 	}
-	double intersect(line l) {
-		return ((double)(l.b-b))/(a-l.a);
+	long double intersect(line l) {
+		return ((long double)(l.b-b))/(a-l.a);
 	}
 };
 int main() {
@@ -27,7 +27,7 @@ int main() {
 	vector<line> v;
 	v.push_back({b[0], 0, 0});
 	for(int i=1; i<n; i++) {
-		line tmp = {b[i],-1,a[i]};
+		line tmp = {b[i],-1,(long double)a[i]};
 		int t = lower_bound(v.begin(), v.end(), tmp) - v.begin();
 		t--;
 		ll eval = v[t].a*a[i]+v[t].b;

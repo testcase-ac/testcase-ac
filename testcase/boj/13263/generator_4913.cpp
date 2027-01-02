@@ -1,33 +1,41 @@
 #include "testlib.h"
+#include <set>
 #include <vector>
 using namespace std;
 
 int main(int argc, char* argv[]) {
     registerGen(argc, argv, 1);
 
-    // Hyper-parameter for size: n in [2,10], biased small or large
-    int n = rnd.wnext(9, rnd.next(-1, 1)) + 2;
+    // Three upper-bound tiers: tiny (hand-traceable logic), medium (32-bit overflow),
+    // and full scale (64-bit cross-product overflow / sentinels).
+    static const long long BUCKETS[] = {20LL, 100000LL, 1000000000LL};
+    const int numBuckets = (int)(sizeof(BUCKETS) / sizeof(BUCKETS[0]));
 
-    // Hyper-parameters for growth of a_i and drop of b_i
-    int maxDeltaA = rnd.wnext(9, rnd.next(-1, 1)) + 1;  // in [1..9]
-    int maxDeltaB = rnd.wnext(9, rnd.next(-1, 1)) + 1;  // in [1..9]
+    int bucketA = rnd.next(0, numBuckets - 1);
+    int bucketB = (rnd.next(0, 1) == 0) ? bucketA : rnd.next(0, numBuckets - 1);
 
-    vector<long long> a(n), b(n);
-    // a_1 = 1, strictly increasing
-    a[0] = 1;
-    for (int i = 1; i < n; ++i) {
-        int delta = rnd.next(1, maxDeltaA);
-        a[i] = a[i - 1] + delta;
+    long long maxA = BUCKETS[bucketA];
+    long long maxB = BUCKETS[bucketB];
+
+    int minN = (maxA >= 100000LL || maxB >= 100000LL) ? 4 : 2;
+    int n = rnd.wnext(12 - minN + 1, rnd.next(-1, 1)) + minN;
+
+    long long capA = rnd.next((long long)n, maxA);
+    long long capB = rnd.next((long long)(n - 1), maxB);
+
+    set<long long> sa, sb;
+    sa.insert(1);
+    while ((int)sa.size() < n) {
+        sa.insert(rnd.next(2LL, capA));
+    }
+    sb.insert(0);
+    while ((int)sb.size() < n) {
+        sb.insert(rnd.next(1LL, capB));
     }
 
-    // b_n = 0, strictly decreasing backwards
-    b[n - 1] = 0;
-    for (int i = n - 2; i >= 0; --i) {
-        int delta = rnd.next(1, maxDeltaB);
-        b[i] = b[i + 1] + delta;
-    }
+    vector<long long> a(sa.begin(), sa.end());
+    vector<long long> b(sb.rbegin(), sb.rend());
 
-    // Output
     println(n);
     println(a);
     println(b);

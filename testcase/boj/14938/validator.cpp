@@ -1,4 +1,7 @@
 #include "testlib.h"
+#include <algorithm>
+#include <set>
+#include <utility>
 using namespace std;
 
 int main(int argc, char* argv[]) {
@@ -16,6 +19,10 @@ int main(int argc, char* argv[]) {
     inf.readInts(n, 1, 30, "t_i");
     inf.readEoln();
 
+    // CHECK: Statement does not explicitly forbid parallel roads, but BOJ probe 105608007
+    // (Accepted) confirmed judge data contains no duplicate undirected edges.
+    set<pair<int, int>> roads;
+
     // Read r roads
     for (int i = 0; i < r; i++) {
         int a = inf.readInt(1, n, "a_i");
@@ -27,6 +34,9 @@ int main(int argc, char* argv[]) {
 
         ensuref(a != b,
                 "Loop detected at road index %d: (%d, %d)",
+                i, a, b);
+        ensuref(roads.emplace(min(a, b), max(a, b)).second,
+                "Parallel road detected at road index %d: (%d, %d)",
                 i, a, b);
     }
 

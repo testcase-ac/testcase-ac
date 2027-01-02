@@ -28,20 +28,27 @@ int main(int argc, char* argv[]) {
 
     switch (pattern) {
         case 0: {
-            // Fully random moderate weights
+            // Fully random weights: sometimes moderate, sometimes full range [1, 1e8]
+            // (targets large MST edge weight bugs such as small sentinels or uninitialized edges)
+            int lo = 1;
             int hi = (N <= 4 ? 30 : 100);
+            if (rnd.next(0, 1) == 0) {
+                lo = (rnd.next(0, 1) == 0 ? 1 : 10000000);
+                hi = 100000000;
+            }
             for (int i = 0; i < N; ++i) {
                 c[i][i] = 0;
                 for (int j = i + 1; j < N; ++j) {
-                    long long val = rnd.next(1, hi);
+                    long long val = rnd.next(lo, hi);
                     c[i][j] = c[j][i] = val;
                 }
             }
             break;
         }
         case 1: {
-            // All off-diagonal weights equal
-            long long base = rnd.next(1, 50);
+            // All off-diagonal weights equal: sometimes small, sometimes large up to 1e8
+            // (targets large MST edge weight bugs such as small sentinels or uninitialized edges)
+            long long base = (rnd.next(0, 1) == 0 ? rnd.next(1, 50) : rnd.next(10000000, 100000000));
             for (int i = 0; i < N; ++i) {
                 c[i][i] = 0;
                 for (int j = i + 1; j < N; ++j) {
