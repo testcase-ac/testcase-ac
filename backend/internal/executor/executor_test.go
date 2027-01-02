@@ -662,6 +662,40 @@ int main() {
 	}
 }
 
+func TestRunCodeJavaMatchesBOJStackAndProperties(t *testing.T) {
+	requireCommands(t, "javac", "java")
+
+	javaCode := `public class Main {
+    static long dfs(int depth) {
+        return depth == 0 ? 1 : 1 + dfs(depth - 1);
+    }
+
+    public static void main(String[] args) {
+        System.out.println(
+            dfs(100000) + " " +
+            System.getProperty("ONLINE_JUDGE") + " " +
+            System.getProperty("BOJ")
+        );
+    }
+}
+`
+
+	compileResult := compileCodeCached(javaCode, contracts.LanguageJava)
+	if !compileResult.Success {
+		t.Fatalf("compileCodeCached() failed: %+v", compileResult)
+	}
+
+	// Use a tiny requested memoryLimit (1 MB) to ensure Java uses static BOJ-style
+	// JVM sizing rather than dynamic -Xmx1m (which fails JVM startup).
+	runResult := runCode(compileResult.Program.Dir, "", contracts.LanguageJava, 3, 1, nil)
+	if !runResult.Success {
+		t.Fatalf("runCode() failed with deep Java recursion: %+v", runResult)
+	}
+	if got := util.CleanStdout(runResult.Stdout, "no"); got != "100001 1 1" {
+		t.Fatalf("runCode() stdout = %q, want %q", got, "100001 1 1")
+	}
+}
+
 func TestRunCodeSimpleAPlusBSupportedLanguages(t *testing.T) {
 	for _, tc := range supportedLanguageSmokeCases() {
 		t.Run(tc.Name, func(t *testing.T) {

@@ -114,7 +114,6 @@ type languageSpec struct {
 	SourceExt   string
 	CompileCmds [][]string
 	RunCmd      []string
-	BuildRunCmd func(memoryLimit int) []string
 	BuildRunEnv func(memoryLimit int) []string
 	RunDirectly bool
 }
@@ -158,8 +157,9 @@ var languages = map[contracts.Language]languageSpec{
 	contracts.LanguageJava: {
 		SourceExt:   "java",
 		CompileCmds: [][]string{{"javac", "--release", "11", "-encoding", "UTF-8", "Main.java"}},
-		BuildRunCmd: func(memoryLimit int) []string {
-			return []string{"java", fmt.Sprintf("-Xmx%dm", memoryLimit), "-Dfile.encoding=UTF-8", "Main"}
+		RunCmd: []string{
+			"java", "-Xms1024M", "-Xmx1600M", "-Xss512M", "-Dfile.encoding=UTF-8",
+			"-XX:+UseSerialGC", "-DONLINE_JUDGE=1", "-DBOJ=1", "Main",
 		},
 		RunDirectly: true,
 	},
@@ -378,7 +378,7 @@ func Run(ctx context.Context, program CompiledProgram, inputData string, args []
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	command := append(spec.resolvedRunCmd(limits.MemoryMB), args...)
+	command := append(append([]string{}, spec.RunCmd...), args...)
 	if len(command) == 0 {
 		return ExecutionResult{Success: false, Verdict: contracts.VerdictInternalError, ReturnCode: -100}
 	}
@@ -642,13 +642,6 @@ func exitCodeOf(err error) int {
 		return exitErr.ExitCode()
 	}
 	return -1
-}
-
-func (spec languageSpec) resolvedRunCmd(memoryLimit int) []string {
-	if spec.BuildRunCmd != nil {
-		return append([]string{}, spec.BuildRunCmd(memoryLimit)...)
-	}
-	return append([]string{}, spec.RunCmd...)
 }
 
 func (spec languageSpec) resolvedRunEnv(memoryLimit int) []string {
